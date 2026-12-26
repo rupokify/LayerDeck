@@ -466,6 +466,7 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
     async def spoolman_get():
         if spools.mode() == "spoolman":
             await spools.sm.refresh(max_age=5)
+            return {**spoolman_view(), "printers": await spools.sm.who_reports()}
         return spoolman_view()
 
     @app.post("/api/spoolman/test")

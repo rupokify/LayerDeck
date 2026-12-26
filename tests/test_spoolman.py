@@ -275,6 +275,20 @@ def test_a_printer_that_reports_to_spoolman_itself_is_not_double_counted(setting
     assert uses(sm) == [] and (pid, "000002") not in db.sm_reported() and sc.sm.pending_count() == 1
 
 
+def test_the_settings_say_who_reports_for_each_printer(settings, db):
+    sm = FakeSpoolman()
+    app, c, (pid,) = make(settings, db, sm)
+    hub = app.state.fleet.hubs[pid]
+    sc = app.state.spools
+    for answer, by in ((False, "layerdeck"), (True, "printer"), (None, "unknown")):
+        async def verdict(answer=answer):
+            return answer
+        hub.mr.spoolman_reports = verdict
+        sc.sm._moon.clear()
+        got = c.get("/api/spoolman").json()["printers"]
+        assert got == [{"id": pid, "name": got[0]["name"], "by": by}]
+
+
 def test_usage_waits_while_spoolman_is_unreachable(settings, db):
     sm = FakeSpoolman()
     a = sm.add_spool(remaining=1000.0)

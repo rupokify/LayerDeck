@@ -404,6 +404,13 @@
       const choice = (on, title, text, badge) => `<div class="choice ${on ? "on" : ""}" style="cursor:default"><span style="font-weight:600">${title} ${on ? `<span class="chip printing" style="margin-left:6px">${badge}</span>` : ""}</span><span class="muted" style="font-size:12px;line-height:1.5">${text}</span></div>`;
       const status = sm ? (st.connected === false ? `<span style="color:var(--bad)">● Can't reach Spoolman. ${esc(st.error || "")}</span>`
         : `<span style="color:var(--good)">● Connected</span><span class="muted"> · Spoolman ${esc(st.version || "")} · ${st.spools} spool${st.spools === 1 ? "" : "s"}${st.pending ? ` · ${st.pending} print${st.pending === 1 ? "" : "s"} waiting to be sent` : ""}</span>`) : "";
+      const reporters = (st) => {
+        if (!sm || !st.printers || !st.printers.length) return "";
+        const who = { printer: ["The printer reports it", "var(--good)"], layerdeck: ["LayerDeck reports it", "var(--text)"], unknown: ["Not answering yet", "var(--mut)"] };
+        const rows = st.printers.map((p) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px"><span>${esc(p.name)}</span><span style="color:${who[p.by][1]}">${!st.report && p.by === "layerdeck" ? "Not reported (switched off)" : who[p.by][0]}</span></div>`).join("");
+        return `<div style="max-width:520px;display:flex;flex-direction:column;gap:6px"><div class="muted" style="font-size:12px;font-weight:600">Who tells Spoolman what each print used</div>${rows}
+          <div class="muted" style="font-size:12px;line-height:1.5">LayerDeck only counts what the print history says was extruded. Filament used while loading or purging is not counted, so weigh a spool now and then and correct it in Spoolman.</div></div>`;
+      };
       el.innerHTML = `${h2("spool", "Where do spools live?", "p")}
         <div class="muted" style="line-height:1.55;max-width:680px">Spools are kept in one place at a time, so nothing is ever counted twice. Your choice applies to every printer.</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
@@ -414,6 +421,7 @@
           <button type="button" class="btn" id="sm-test">Test connection</button>
           <label class="field" style="font-size:12px;color:var(--mut)">Storage location<input class="input" id="sm-store" value="${esc(st.storage)}" style="width:140px" maxlength="40"></label></div>
         <label class="switchrow" style="max-width:520px"><span><span style="font-weight:600">Tell Spoolman what each print used</span><br><span class="muted" style="font-size:12px;line-height:1.5">When a print ends, its grams are taken off the spool in Spoolman, once. Printers that already report to Spoolman by themselves are left alone.</span></span><input type="checkbox" id="sm-report" ${st.report ? "checked" : ""}></label>
+        ${reporters(st)}
         <div id="sm-msg" role="status" style="font-size:13px;min-height:18px">${status}</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn primary" id="sm-switch" style="border-radius:999px">${sm ? "Use the built-in spools instead" : "Use Spoolman"}</button></div>
         ${st.builtin_spools ? `<div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px"><div><div style="font-weight:600">Copy your spools into Spoolman</div><div class="muted" style="font-size:13px;line-height:1.5;max-width:680px">You have ${st.builtin_spools} spool${st.builtin_spools === 1 ? "" : "s"} in LayerDeck that Spoolman does not have yet. Copying creates them there once, with what is left on each. Look at the plan first. Nothing is written until you confirm.</div></div>

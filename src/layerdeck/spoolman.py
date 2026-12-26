@@ -436,6 +436,15 @@ class SpoolmanService:
                 log.exception("Spoolman loop error")
             await asyncio.sleep(self.INTERVAL)
 
+    async def who_reports(self) -> list[dict]:
+        """For each printer, who tells Spoolman what a print used: "printer" (its own Moonraker), "layerdeck", or "unknown" (not answering)."""
+        out = []
+        for pid, hub in sorted(self.hubs_fn().items()):
+            verdict = await self._moonraker_reports(pid)
+            by = "unknown" if verdict is None else "printer" if verdict else "layerdeck"
+            out.append({"id": pid, "name": hub.printer["name"], "by": by})
+        return out
+
     # ---- status for the settings card
     def status(self) -> dict:
         return {"mode": "spoolman" if self.enabled() else "builtin", "url": self.url(), "storage": self.storage(), "report": self.reporting(),
