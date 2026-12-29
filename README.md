@@ -77,6 +77,17 @@ When Spoolman is in use:
 
 Your printers are still only ever read. In Spoolman mode LayerDeck writes to your Spoolman (usage and location) and nothing else. Spoolman has no login of its own, so anyone who can reach it on your network can already change it.
 
+## Mac menu bar app
+
+**LayerDeck Menu** is a small Mac app that puts your printer's progress in the menu bar. Click the icon to see the model, percentage, layer, time left, temperatures and the loaded spool, like a copy of the printer's screen that you can see from your desk. It only reads, so there are no Pause or Stop buttons.
+
+<p>
+<img src="docs/screenshots/menubar-light.png" alt="LayerDeck Menu showing a print at 41 percent" width="280">
+<img src="docs/screenshots/menubar-dark.png" alt="The same popover in dark mode" width="280">
+</p>
+
+Download it from the [Releases page](https://github.com/rupokify/LayerDeck/releases). It isn't notarised by Apple, so macOS asks you to confirm the first time; the [install steps](macos/README.md#install) show how for each macOS version. It needs macOS 13 or later and works on Apple Silicon and Intel.
+
 ## Run with Docker
 
 The image is on the GitHub Container Registry and works on both Intel/AMD (amd64) and ARM (arm64) machines,
