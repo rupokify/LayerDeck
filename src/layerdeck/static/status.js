@@ -167,7 +167,7 @@ ${tag(126, 350, "Bed", s.bed, "#EF4444")}${tag(386, 350, "Chamber", s.chamber, "
     return `<div class="between" style="flex-wrap:wrap;gap:10px">${h2("gauge", "Printer status")}<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${ph && ph.step && ph.busy ? `<span class="chip printing">Step ${ph.step}</span>` : ""}${kl}</div></div>
       <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600">${esc(head)}</span>${sub ? `<span class="muted">${esc(sub)}</span>` : ""}</div>
       ${notice}${steps ? `<div class="steps" aria-label="Steps so far">${steps}</div>` : ""}
-      <div class="sv-body"><div class="sv-stage">${drawing(s)}<div class="sv-tgs">${target("Nozzle", s.nozzle, s.nt, "#FF6A1A")}${target("Bed", s.bed, s.bt, "#EF4444")}${target("Chamber", s.chamber, s.ct, "var(--cyan)")}</div></div>${tiles ? `<div class="sv-grid">${tiles}</div>` : ""}</div>`;
+      <div class="sv-body"><div class="sv-stage"><div class="sv-draw">${drawing(s)}</div><div class="sv-tgs">${target("Nozzle", s.nozzle, s.nt, "#FF6A1A")}${target("Bed", s.bed, s.bt, "#EF4444")}${target("Chamber", s.chamber, s.ct, "var(--cyan)")}</div></div>${tiles ? `<div class="sv-grid">${tiles}</div>` : ""}</div>`;
   }
 
   window.SV = { panel };
