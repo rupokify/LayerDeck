@@ -77,7 +77,7 @@ public struct PopoverView: View {
                     if p.lastPrint != nil { LastPrintCard(printer: p, image: store.thumb(for: p)) }
                 } else if p.isPrinting {
                     Printing(printer: p, phase: store.printerPhase(of: p), image: store.thumb(for: p))
-                    if let seq = store.live?.sequence, !seq.steps.isEmpty { StepsView(steps: seq.steps) }
+                    if let seq = store.live?.sequence, seq.steps.count > 1 { StepsView(steps: seq.steps) }
                     Temperatures(printer: p, live: store.live, history: store.history)
                 } else {
                     ReadyHero(printer: p, phase: store.printerPhase(of: p))
@@ -88,8 +88,8 @@ public struct PopoverView: View {
                     if let k = store.live?.status?.klippy, let st = k.state, st != "ready" { KlippyNotice(state: st, message: k.message) }
                     if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: p.isPrinting ? p.job?.estGrams : nil) }
                     else { NoSpool() }
-                    if let extras = store.live?.status, hasDetails(extras) || !store.messages.isEmpty {
-                        DetailsSection(extras: extras, messages: store.messages, expanded: $showDetails)
+                    if let extras = store.live?.status, hasDetails(extras) {
+                        DetailsSection(printer: p, live: store.live, extras: extras, expanded: $showDetails)
                     }
                 } else if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: nil) }
                 else { NoSpool() }
@@ -506,49 +506,18 @@ struct KlippyNotice: View {
     }
 }
 
-/// What the printer's own screen shows besides the print: sensors, detection, fans, lights, and its messages.
+/// What the printer's own screen shows besides the print, drawn: the printer with its temperatures and fans, the filament
+/// path, the bed mesh and tilt, AI detection and the case light.
 struct DetailsSection: View {
+    let printer: Printer
+    let live: Live?
     let extras: Extras
-    let messages: [Message]
     @Binding var expanded: Bool
     @Environment(\.colorScheme) private var scheme
 
-    private enum Tint { case ok, bad, off }
-
-    private func chip(_ k: String, _ v: String, _ t: Tint) -> some View {
-        let c: (fg: Color, bg: Color) = {
-            switch t {
-            case .ok: return Tone.good.colors(scheme)
-            case .bad: return Tone.bad.colors(scheme)
-            case .off: return (Color.primary.opacity(0.7), Color.primary.opacity(0.08))
-            }
-        }()
-        return HStack(spacing: 5) {
-            Text(k).font(.system(size: 11)).opacity(0.85)
-            Text(v).font(.system(size: 11, weight: .bold))
-        }
-        .foregroundStyle(c.fg).padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(c.bg))
-    }
-
-    private var chips: [AnyView] {
-        var out: [AnyView] = []
-        for f in extras.filament ?? [] {
-            out.append(AnyView(f.enabled == false ? chip("Filament sensor", "Off", .off) : f.detected == true ? chip("Filament", "Detected", .ok) : chip("Filament", "Not detected", .bad)))
-        }
-        if let z = extras.leveling?.zTiltApplied { out.append(AnyView(chip("Bed tilt", z ? "Adjusted" : "Not adjusted yet", z ? .ok : .off))) }
-        if let m = extras.leveling?.meshProfile, !m.isEmpty { out.append(AnyView(chip("Bed mesh", m, .ok))) }
-        if let f = extras.ai?.foreignObject { out.append(AnyView(chip("Foreign object", f.enabled ? "On · \(f.sensitivity ?? "")" : "Off", f.enabled ? .ok : .off))) }
-        if let s = extras.ai?.spaghetti { out.append(AnyView(chip("Spaghetti", s.enabled ? "On · \(s.sensitivity ?? "")" : "Off", s.enabled ? .ok : .off))) }
-        if let e = extras.ai?.error, !e.isEmpty { out.append(AnyView(chip("AI alert", "\(e)\((extras.ai?.count ?? 0) > 0 ? " ×\(extras.ai?.count ?? 0)" : "")", .bad))) }
-        for l in extras.lights ?? [] { out.append(AnyView(chip(l.name, l.on ? "On" : "Off", l.on ? .ok : .off))) }
-        for f in extras.fans ?? [] {
-            let on = (f.speed ?? 0) > 0
-            out.append(AnyView(chip(f.name, on ? "\(Int(((f.speed ?? 0) * 100).rounded()))%" : "Off", on ? .ok : .off)))
-        }
-        return out
-    }
-
     var body: some View {
+        let f = StatusFacts(printer: printer, live: live, extras: extras)
+        let p = Palette(scheme)
         VStack(alignment: .leading, spacing: 10) {
             Button { withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() } } label: {
                 HStack {
@@ -561,18 +530,31 @@ struct DetailsSection: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Printer details, \(expanded ? "shown" : "hidden")")
             if expanded {
-                FlowLayout(spacing: 6) { ForEach(chips.indices, id: \.self) { chips[$0] } }
-                if !messages.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Printer messages").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                        ForEach(messages.prefix(5), id: \.self) { m in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(Format.clock(m.time) ?? "").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
-                                Text(m.text).font(.system(size: 11.5)).foregroundStyle(m.level == "error" ? Tone.bad.colors(scheme).fg : Color.primary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                VStack(spacing: 6) { PrinterDrawing(f: f); TargetsRow(f: f) }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(RadialGradient(colors: [p.card, p.card2], center: .init(x: 0.5, y: 0.38), startRadius: 0, endRadius: 260)))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 1))
+                if let fans = extras.fans, !fans.isEmpty {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: min(fans.count, 6)), spacing: 6) {
+                        ForEach(fans.indices, id: \.self) { FanDial(name: prettyFan(fans[$0].name), speed: fans[$0].speed ?? 0) }
                     }
+                }
+                if extras.filament != nil || extras.leveling != nil {
+                    HStack(alignment: .top, spacing: 8) {
+                        if extras.filament != nil { FilamentMini(f: f) }
+                        if extras.leveling != nil { BedMini(f: f, profile: extras.leveling?.meshProfile) }
+                    }
+                }
+                HStack(spacing: 8) {
+                    if let ai = extras.ai {
+                        if let d = ai.foreignObject { DetectionCard(name: "Foreign object", state: d.enabled ? "On · \(d.sensitivity ?? "")" : "Off", on: d.enabled, glyph: .eye) }
+                        if let d = ai.spaghetti { DetectionCard(name: "Spaghetti", state: d.enabled ? "On · \(d.sensitivity ?? "")" : "Off", on: d.enabled, glyph: .spaghetti) }
+                    }
+                    if !(extras.lights ?? []).isEmpty { DetectionCard(name: "Case light", state: f.light ? "On" : "Off", on: f.light, glyph: .bulb) }
+                }
+                if let e = extras.ai?.error, !e.isEmpty {
+                    Label("AI alert: \(e)\((extras.ai?.count ?? 0) > 0 ? " ×\(extras.ai?.count ?? 0)" : "")", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(Tone.bad.colors(scheme).fg)
                 }
             }
         }

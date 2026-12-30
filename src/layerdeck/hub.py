@@ -15,7 +15,7 @@ from .analytics import actual_grams, build_overview, clean_name, material, statu
 from .config import Settings, normalise_printer
 from .db import Database, job_from_history
 from .moonraker import Moonraker, MoonrakerError
-from .phases import SequenceTracker, clean_messages, live_names, normalise_status, phase_from
+from .phases import SequenceTracker, live_names, normalise_status, phase_from
 
 log = logging.getLogger("layerdeck")
 
@@ -111,7 +111,6 @@ class Hub:
         self._webcams: list[dict] | None = None
         self.tracker = SequenceTracker()
         self._extra_names: list[str] | None = None
-        self._msg_cache: tuple[float, list[dict]] | None = None
 
     # ---- lifecycle
     def start(self) -> None:
@@ -167,17 +166,6 @@ class Hub:
             except MoonrakerError:
                 return LIVE_OBJECTS                       # try the list again on the next poll
         return LIVE_OBJECTS + [n for n in self._extra_names if n not in LIVE_OBJECTS]
-
-    async def messages(self) -> list[dict]:
-        """What the printer has been saying (probe results, errors, M117 notes), newest first."""
-        if self._msg_cache and time.time() - self._msg_cache[0] < 2.0:
-            return self._msg_cache[1]
-        try:
-            rows = clean_messages(await self.mr.gcode_store(80))
-        except MoonrakerError:
-            rows = self._msg_cache[1] if self._msg_cache else []
-        self._msg_cache = (time.time(), rows)
-        return rows
 
     async def _maybe_record(self) -> None:
         prefs = self.prefs()

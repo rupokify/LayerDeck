@@ -60,10 +60,6 @@ class Moonraker:
         result = await self.get("/printer/objects/query", params)
         return result.get("status", {})
 
-    async def gcode_store(self, count: int = 80) -> list[dict]:
-        """The printer's recent console lines (what it printed back), newest last. A plain GET."""
-        return (await self.get("/server/gcode_store", {"count": count})).get("gcode_store", [])
-
     async def files(self, root: str = "gcodes") -> list[dict]:
         return await self.get("/server/files/list", {"root": root})
 

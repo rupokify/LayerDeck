@@ -52,7 +52,6 @@ let settings = args.contains("--settings")
 _ = NSApplication.shared
 let job = Task { @MainActor in
     let store = Store(url: url, username: user, password: pass, printer: printer)
-    store.watching = true                                              // fetch the printer's messages too
     UserDefaults.standard.set(args.contains("--details"), forKey: "showPrinterDetails")
     for _ in 0..<(value("--samples").flatMap(Int.init) ?? 2) {
         await store.refresh()

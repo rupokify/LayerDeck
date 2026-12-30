@@ -122,8 +122,18 @@ final class PhaseTests: XCTestCase {
         XCTAssertEqual(quiet.line, "")
     }
 
-    func testMessages() throws {
-        let r = try decode(MessagesReply.self, #"{"messages":[{"time":1.0,"text":"Result is z=0.57","level":"info"}]}"#)
-        XCTAssertEqual(r.messages.first?.text, "Result is z=0.57")
+    func testBedMeshGridDecodes() throws {
+        let e = try decode(Extras.self, #"{"leveling":{"z_tilt_applied":true,"mesh_profile":"kamp","mesh":[[-0.05,0.0],[0.02,0.09]]}}"#)
+        XCTAssertEqual(e.leveling?.mesh?.count, 2)
+        XCTAssertEqual(meshRange(e.leveling?.mesh ?? []).hi, 0.09, accuracy: 0.0001)
+        XCTAssertEqual(meshRange([[0.01, 0.01]]).hi - meshRange([[0.01, 0.01]]).lo, 0.02, accuracy: 0.0001)   // a flat bed still has a range
+    }
+
+    func testWhichFansSpin() throws {
+        let e = try decode(Extras.self, #"{"fans":[{"name":"chamber circulation fan","speed":1.0},{"name":"hotend fan","speed":0.0},{"name":"board fan","speed":0.35}]}"#)
+        let p = try decode(Printer.self, #"{"id":1,"name":"Q","status":"printing"}"#)
+        let f = StatusFacts(printer: p, live: nil, extras: e)
+        XCTAssertTrue(f.circFan)
+        XCTAssertFalse(f.toolFans)          // the toolhead fans are off, and the board fan doesn't count as one
     }
 }

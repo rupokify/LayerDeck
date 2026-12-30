@@ -297,11 +297,6 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
         lv["spool"] = spool_checked(hub.pid, lv)
         return lv
 
-    @app.get("/api/messages")
-    async def messages(printer: int | None = None):
-        """What the printer has been saying lately: probe results, errors and notes, without temperature chatter."""
-        return {"messages": await hub_for(printer).messages()}
-
     @app.get("/api/overview")
     async def overview(printer: int | None = None, days: int = Query(30, ge=7, le=365)):
         hub = hub_for(printer)

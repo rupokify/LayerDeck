@@ -45,7 +45,7 @@ public struct Extras: Codable, Equatable {
         public var error: String?
         public var count: Int?
     }
-    public struct Leveling: Codable, Equatable { public var zTiltApplied: Bool?; public var meshProfile: String? }
+    public struct Leveling: Codable, Equatable { public var zTiltApplied: Bool?; public var meshProfile: String?; public var mesh: [[Double]]? }
     public struct Fan: Codable, Equatable { public var name: String; public var speed: Double? }
     public struct Light: Codable, Equatable { public var name: String; public var on: Bool }
 
@@ -56,13 +56,6 @@ public struct Extras: Codable, Equatable {
     public var fans: [Fan]?
     public var lights: [Light]?
 }
-
-public struct Message: Codable, Equatable, Hashable {
-    public var time: Double?
-    public var text: String
-    public var level: String?
-}
-struct MessagesReply: Codable { var messages: [Message] }
 
 public struct Heater: Codable, Equatable {
     public var temp: Double?

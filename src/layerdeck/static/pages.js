@@ -47,10 +47,10 @@
     } else if (printing && lv.job) {
       const j = lv.job, pct = (lv.progress || 0) * 100;
       info = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="chip printing">${lv.state === "paused" ? "⏸️ Paused" : "🔥 Printing"}${phaseText ? ` · ${esc(phaseText)}` : ""}</span><span class="muted" style="font-size:12px">${[j.started ? `started ${hhmm(j.started)}` : "", j.material || ""].filter(Boolean).map(esc).join(" · ")}</span></div>
-        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${U.ring(pct, ph && ph.preparing ? (ph.step ? `Preparing · step ${ph.step}` : "Preparing") : j.remaining != null ? `${dur(j.remaining)} left` : "")}
+        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${U.ring(pct, j.remaining != null ? `${dur(j.remaining)} left` : "", 150, ph && ph.preparing ? { step: ph.step } : null)}
           <div style="min-width:0;flex:1 1 200px"><div style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600;line-height:1.1;overflow-wrap:anywhere">${esc(cleanName(lv.filename))}</div>
           <div class="mono muted" style="font-size:12px;margin-top:6px;overflow-wrap:anywhere">${esc(lv.filename)}${j.layer_height ? ` · ${j.layer_height.toFixed(2)} mm` : ""}</div></div></div>
-        <div class="grid-auto">
+        <div class="grid-auto"${ph && ph.preparing ? ` style="opacity:.5" title="Available once printing starts"` : ""}>
           <div class="tile"><div class="k">Layer</div><div class="v mono">${lv.layer ?? "–"}/${lv.total_layers ?? "–"}</div></div>
           <div class="tile"><div class="k">Time left</div><div class="v mono">${j.remaining != null ? dur(j.remaining) : "–"}</div></div>
           <div class="tile"><div class="k">Finishes</div><div class="v mono">${j.eta != null ? hhmm(j.eta) : "–"}</div></div>
@@ -92,49 +92,12 @@
   }
 
   // ---------------------------------------------------------------- printer status (what the printer's own screen shows)
-  const HCHIP = { ok: ["var(--good)", "var(--goodbg)"], bad: ["var(--bad)", "var(--badbg)"], off: ["var(--mut)", "var(--card2)"] };
-  const hchip = (k, tone, v) => `<span class="hchip" style="color:${HCHIP[tone][0]};background:${HCHIP[tone][1]}"><span class="k">${esc(k)}</span><b>${esc(v)}</b></span>`;
-
-  function statusChips(st) {
-    const c = [];
-    (st.filament || []).forEach((f) => c.push(f.enabled === false ? hchip("Filament sensor", "off", "Off") : f.detected ? hchip("Filament", "ok", "Detected") : hchip("Filament", "bad", "Not detected")));
-    const lev = st.leveling || {};
-    if (lev.z_tilt_applied != null) c.push(hchip("Bed tilt", lev.z_tilt_applied ? "ok" : "off", lev.z_tilt_applied ? "Adjusted" : "Not adjusted yet"));
-    if (lev.mesh_profile) c.push(hchip("Bed mesh", "ok", lev.mesh_profile));
-    const ai = st.ai;
-    if (ai) {
-      if (ai.foreign_object) c.push(hchip("Foreign object detection", ai.foreign_object.enabled ? "ok" : "off", ai.foreign_object.enabled ? `On · ${ai.foreign_object.sensitivity}` : "Off"));
-      if (ai.spaghetti) c.push(hchip("Spaghetti detection", ai.spaghetti.enabled ? "ok" : "off", ai.spaghetti.enabled ? `On · ${ai.spaghetti.sensitivity}` : "Off"));
-      if (ai.error) c.push(hchip("AI alert", "bad", `${ai.error}${ai.count ? ` ×${ai.count}` : ""}`));
-    }
-    (st.lights || []).forEach((l) => c.push(hchip(l.name, l.on ? "ok" : "off", l.on ? "On" : "Off")));
-    (st.fans || []).forEach((f) => c.push(hchip(f.name, f.speed > 0 ? "ok" : "off", f.speed > 0 ? `${Math.round(f.speed * 100)}%` : "Off")));
-    return c.join("");
-  }
-
   function renderStatus() {
     const el = $("#status-card"), lv = state.live;
     if (!el || !lv) return;
-    const ph = lv.phase, seq = lv.sequence, st = lv.status || {}, msgs = state.messages || [];
-    if (!lv.connected || (!ph && !Object.keys(st).length && !msgs.length)) { el.style.display = "none"; el.innerHTML = ""; return; }
-    const printing = lv.state === "printing" || lv.state === "paused";
-    let head = "Ready", sub = "";
-    if (ph && ph.busy) { head = ph.text || ph.main_label; sub = ph.text && ph.main_label !== head ? ph.main_label : ""; }
-    else if (printing) head = lv.state === "paused" ? "Paused" : "Printing";
-    const steps = seq && (printing || seq.steps.length > 1) ? seq.steps.map((s) => (s.state === "done" ? `<span class="step done">✓ ${esc(s.label)}</span>` : `<span class="step now"><span class="pulse" style="width:8px;height:8px;border-radius:4px;background:var(--acc)"></span>${esc(s.label)}</span>`)).join("") : "";
-    const ks = st.klippy && st.klippy.state && st.klippy.state !== "ready" ? `<div class="notice">Klipper says: ${esc(st.klippy.state)}${st.klippy.message ? ` · ${esc(st.klippy.message)}` : ""}</div>` : "";
-    const chips = statusChips(st);
-    const rows = msgs.slice(0, 6).map((m) => `<div class="msg ${m.level === "error" ? "err" : ""}"><span class="mono muted">${m.time ? hhmm(m.time) : ""}</span><span>${esc(m.text)}</span></div>`).join("");
+    if (!lv.connected) { el.style.display = "none"; el.innerHTML = ""; return; }
     el.style.display = "flex";
-    el.innerHTML = `<div class="between" style="flex-wrap:wrap;gap:10px">${h2("gauge", "Printer status")}${ph && ph.step && ph.busy ? `<span class="chip printing">Step ${ph.step}</span>` : ""}</div>
-      <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:24px;font-weight:600">${esc(head)}</span>${sub ? `<span class="muted">${esc(sub)}</span>` : ""}</div>
-      ${ks}${steps ? `<div class="steps" aria-label="Steps so far">${steps}</div>` : ""}
-      ${chips ? `<div class="hchips">${chips}</div>` : ""}
-      ${rows ? `<div><div class="muted" style="font-size:12px;margin-bottom:4px">Printer messages</div>${rows}</div>` : ""}`;
-  }
-
-  async function loadMessages() {
-    try { state.messages = (await papi("/api/messages")).messages || []; renderStatus(); } catch (e) { /* keep the last list */ }
+    el.innerHTML = SV.panel(lv);
   }
 
   function importBanner() {
@@ -161,10 +124,7 @@
     state.hooks.live = renderLive;
     state.hooks.printers = importBanner;
     importBanner();
-    state.messages = [];
     LD.pollLive();
-    loadMessages();
-    every(loadMessages, 5000);
     await loadOverview();
     every(loadOverview, 60000);
   }

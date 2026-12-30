@@ -16,8 +16,6 @@ public final class Store: ObservableObject {
     @Published public private(set) var live: Live?
     /// The last few minutes of nozzle, bed and chamber temperatures, for the little trend lines.
     @Published public private(set) var history: [String: [Double]] = [:]
-    /// What the printer has been saying lately (probe results, errors). Only fetched while the popover is open.
-    @Published public private(set) var messages: [Message] = []
     @Published public private(set) var thumbs: [String: NSImage] = [:]
     @Published public private(set) var lastUpdate: Date?
     @Published public var selectedID: Int? {
@@ -25,7 +23,6 @@ public final class Store: ObservableObject {
             UserDefaults.standard.set(selectedID, forKey: Keys.printer)
             live = nil
             history = [:]
-            messages = []
             Task { await refresh() }
         }
     }
@@ -150,7 +147,6 @@ public final class Store: ObservableObject {
             if let p = followed {
                 live = try? await client.live(printer: p.id)
                 record(p)
-                if watching { messages = (try? await client.messages(printer: p.id)) ?? messages }
                 await loadThumb(client, p)
             }
         } catch is CancellationError {

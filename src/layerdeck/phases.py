@@ -110,8 +110,12 @@ def normalise_status(st: dict) -> dict:
     lev: dict[str, Any] = {}
     if isinstance(st.get("z_tilt"), dict) and "applied" in st["z_tilt"]:
         lev["z_tilt_applied"] = bool(st["z_tilt"]["applied"])
-    if isinstance(st.get("bed_mesh"), dict) and "profile_name" in st["bed_mesh"]:
-        lev["mesh_profile"] = st["bed_mesh"].get("profile_name") or ""
+    bm = st.get("bed_mesh")
+    if isinstance(bm, dict) and "profile_name" in bm:
+        lev["mesh_profile"] = bm.get("profile_name") or ""
+        grid = _grid(bm.get("mesh_matrix"))
+        if grid:
+            lev["mesh"] = grid
     if lev:
         out["leveling"] = lev
 
@@ -126,6 +130,18 @@ def normalise_status(st: dict) -> dict:
     if lights:
         out["lights"] = lights
     return out
+
+
+def _grid(m: Any) -> list[list[float]] | None:
+    """The bed mesh as rows of heights in mm, if it is a sane rectangle; large meshes are not worth sending."""
+    if not isinstance(m, list) or not m or len(m) > 15:
+        return None
+    rows = []
+    for r in m:
+        if not isinstance(r, list) or not r or len(r) > 15 or not all(isinstance(v, (int, float)) for v in r):
+            return None
+        rows.append([round(float(v), 3) for v in r])
+    return rows if len({len(r) for r in rows}) == 1 else None
 
 
 def _ai(d: Any) -> dict | None:
@@ -205,24 +221,3 @@ class SequenceTracker:
                    for n, e in self.seen[kind].items()]
             return sorted(out, key=lambda r: -r["last"])
         return {"main": rows("main"), "sub": rows("sub")}
-
-
-_TEMP_LINE = re.compile(r"^(ok\s*)?(B|T\d*|C):\s*-?[\d.]+\s*/\s*-?[\d.]+")
-
-
-def clean_messages(store: list[dict], limit: int = 8) -> list[dict]:
-    """Messages the printer sent, newest first, without the temperature chatter and the commands people typed."""
-    out: list[dict] = []
-    for item in store or []:
-        if not isinstance(item, dict) or item.get("type") != "response":
-            continue
-        for line in str(item.get("message") or "").splitlines():
-            text = line.strip()
-            if not text or text == "ok" or _TEMP_LINE.match(text):
-                continue
-            level = "error" if text.startswith("!!") else "info"
-            text = re.sub(r"^(//|!!)\s*", "", text)
-            if out and out[-1]["text"] == text:
-                continue
-            out.append({"time": item.get("time"), "text": text[:200], "level": level})
-    return list(reversed(out))[:limit]

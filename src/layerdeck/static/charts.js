@@ -237,7 +237,10 @@ const U = (() => {
       ${o.pill ? `<span class="gpill ${o.tone || "cool"}">${esc(o.pill)}</span>` : ""}</div>`;
   }
 
-  function ring(pct, sub, size = 150) {
+  // The progress ring. With `prep` ({step}) it shows "preparing" instead: a sweeping arc, a gear and the step, because
+  // the progress is still 0 while the printer homes, heats and levels.
+  function ring(pct, sub, size = 150, prep = null) {
+    if (prep) return prepRing(size, prep);
     pct = Math.min(Math.max(pct || 0, 0), 100);
     const cx = size / 2, cy = size / 2, r = size / 2 - 22, s = -90, aEnd = s + (360 * pct) / 100;
     let g = "";
@@ -261,6 +264,22 @@ const U = (() => {
     return `<div style="position:relative;width:${size}px;height:${size}px;flex:0 0 ${size}px">
       <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${Math.round(pct)} percent complete">${g}</svg>
       <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="mono" style="font-size:${Math.round(size * 0.21)}px;font-weight:500;line-height:1">${Math.round(pct)}<span style="font-size:${Math.round(size * 0.095)}px;color:var(--mut)">%</span></div><div class="muted" style="font-size:11px;margin-top:4px;text-align:center;line-height:1.35">done${sub ? `<br>${esc(sub)}` : ""}</div></div></div>`;
+  }
+
+  function prepRing(size, prep) {
+    const cx = size / 2, cy = size / 2, r = size / 2 - 22, s = -90, circ = 2 * Math.PI * r;
+    let ticks = "";
+    for (let i = 0; i < 36; i++) {
+      const ang = s + (360 * i) / 36, major = i % 3 === 0;
+      const [x0, y0] = polar(cx, cy, major ? r + 14 : r + 15, ang), [x1, y1] = polar(cx, cy, r + 19, ang);
+      ticks += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--line)" stroke-width="${major ? 2.2 : 1.4}" stroke-linecap="round"/>`;
+    }
+    const gear = "M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM19.4 13a7.6 7.6 0 000-2l2-1.5-2-3.4-2.3.9a7.6 7.6 0 00-1.7-1L15 3h-4l-.4 2.5a7.6 7.6 0 00-1.7 1l-2.3-.9-2 3.4L6.6 11a7.6 7.6 0 000 2l-2 1.5 2 3.4 2.3-.9a7.6 7.6 0 001.7 1L11 21h4l.4-2.5a7.6 7.6 0 001.7-1l2.3.9 2-3.4z";
+    return `<div style="position:relative;width:${size}px;height:${size}px;flex:0 0 ${size}px">
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Preparing to print${prep.step ? `, step ${prep.step}` : ""}">${ticks}
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--line)" stroke-width="14"/>
+        <g class="ld-sweep" style="transform-origin:${cx}px ${cy}px"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${RAMPS.orange[1]}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(circ * 0.22).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})" style="filter:drop-shadow(0 0 6px #FF6A1A88)"/></g></svg>
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><svg width="${Math.round(size * 0.2)}" height="${Math.round(size * 0.2)}" viewBox="0 0 24 24" fill="var(--acc)" aria-hidden="true"><path d="${gear}"/></svg><div class="mono" style="font-size:${Math.round(size * 0.13)}px;font-weight:600;line-height:1.1">${prep.step ? `Step ${prep.step}` : "Preparing"}</div><div class="muted" style="font-size:11px">Preparing</div></div></div>`;
   }
 
   const HEAT_COLORS = ["var(--heat0)", "#FFD9BD", "#FFB27D", "#FF7F36", "#E8470C"];
@@ -432,5 +451,5 @@ const U = (() => {
   }
   function niceTop(v) { const steps = [100, 250, 500, 1000, 1500, 2000, 3000, 5000, 10000, 20000]; return steps.find((s) => s >= v) || Math.ceil(v / 1000) * 1000; }
 
-  return { reel, toneBar, stepChart, esc, icon, ib, h2, num, dur, hhmm, day, when, grams, mb, theme, thumbUrl, matColor, chip, spark, areaChart, donut, gauge, ring, heatmap, tempChart, columns, fanRing, meshMap, meshLegend, bedMap, prettyJson };
+  return { meshColor, reel, toneBar, stepChart, esc, icon, ib, h2, num, dur, hhmm, day, when, grams, mb, theme, thumbUrl, matColor, chip, spark, areaChart, donut, gauge, ring, heatmap, tempChart, columns, fanRing, meshMap, meshLegend, bedMap, prettyJson };
 })();

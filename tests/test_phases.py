@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from layerdeck.api import create_app
 from layerdeck.hub import Hub, normalise_live
-from layerdeck.phases import SequenceTracker, clean_messages, live_names, normalise_status, phase_from, pretty
+from layerdeck.phases import SequenceTracker, live_names, normalise_status, phase_from, pretty
 
 from conftest import FakeMoonraker
 
@@ -104,18 +104,12 @@ def test_live_names_ask_only_for_what_the_printer_has():
     assert live_names(["extruder", "heater_bed"]) == []
 
 
-def test_messages_drop_temperature_chatter_and_commands():
-    store = [
-        {"type": "response", "time": 1, "message": "B:55.2 /55.0 T0:186.2 /245.0"},
-        {"type": "command", "time": 2, "message": "G28"},
-        {"type": "response", "time": 3, "message": "// probe at 160.000,-1.003 is z=0.576406\n// Result is z=0.576406"},
-        {"type": "response", "time": 4, "message": "!! Move out of range"},
-        {"type": "response", "time": 5, "message": "ok"},
-        {"type": "response", "time": 6, "message": "!! Move out of range"},
-    ]
-    rows = clean_messages(store)
-    assert [r["text"] for r in rows] == ["Move out of range", "Result is z=0.576406", "probe at 160.000,-1.003 is z=0.576406"]   # a repeat is shown once
-    assert rows[0]["level"] == "error" and rows[-1]["level"] == "info"
+def test_bed_mesh_grid_is_passed_on_when_it_is_sane():
+    grid = [[-0.05, 0.0, 0.04], [-0.02, 0.01, 0.09]]
+    assert normalise_status({"bed_mesh": {"profile_name": "kamp", "mesh_matrix": grid}})["leveling"]["mesh"] == grid
+    assert "mesh" not in normalise_status({"bed_mesh": {"profile_name": "kamp", "mesh_matrix": [[1, 2], [3]]}})["leveling"]      # ragged
+    assert "mesh" not in normalise_status({"bed_mesh": {"profile_name": "", "mesh_matrix": [[0.0]] * 40}})["leveling"]           # too big
+    assert "mesh" not in normalise_status({"bed_mesh": {"profile_name": "", "mesh_matrix": []}})["leveling"]
 
 
 class QidiLike(FakeMoonraker):
@@ -133,11 +127,6 @@ class QidiLike(FakeMoonraker):
                 "virtual_sdcard": {"progress": 0.0}, "z_tilt": {"applied": False},
                 "print_stats_manager": {"main_status": self.main, "sub_status": self.sub, "current_step": 7}}
 
-    async def get(self, path, params=None, timeout=8.0):
-        if path == "/server/gcode_store":
-            return {"gcode_store": [{"type": "response", "time": 1, "message": "// Result is z=0.57"}]}
-        return {}
-
 
 def test_a_hub_reports_the_phase_and_the_checklist(settings, db):
     pid = db.add_printer("Q5", "10.0.0.1")
@@ -149,26 +138,23 @@ def test_a_hub_reports_the_phase_and_the_checklist(settings, db):
         st = await mr.query(await hub._live_names())
         hub.live = normalise_live(st)
         hub.tracker.update(hub.live["phase"])
-        return hub.live_view(), await hub.messages()
+        return hub.live_view()
 
-    lv, msgs = asyncio.run(go())
+    lv = asyncio.run(go())
     assert lv["phase"]["text"] == "Leveling the bed (Z tilt)" and lv["phase"]["preparing"]
     assert lv["sequence"]["steps"][0]["label"] == "Leveling the bed (Z tilt)"
     assert lv["status"]["leveling"]["z_tilt_applied"] is False
     assert "print_stats_manager" in mr.asked[0] and "z_tilt" in mr.asked[0]
-    assert msgs[0]["text"] == "Result is z=0.57"
 
 
-def test_api_card_and_messages(settings, db):
-    pid = db.add_printer("Q5", "10.0.0.1")
+def test_api_card_carries_the_phase(settings, db):
+    db.add_printer("Q5", "10.0.0.1")
     made = {}
 
     def factory(address):
         made.setdefault(address, QidiLike(address))
         return made[address]
 
-    app = create_app(settings, db=db, mr_factory=factory, run_background=False)
-    c = TestClient(app)
-    assert c.get("/api/messages").json()["messages"][0]["text"] == "Result is z=0.57"
-    cards = c.get("/api/printers").json()["printers"]
-    assert "phase" in cards[0]
+    c = TestClient(create_app(settings, db=db, mr_factory=factory, run_background=False))
+    assert "phase" in c.get("/api/printers").json()["printers"][0]
+    assert c.get("/api/messages").status_code in (404, 405)       # the printer's console is not exposed
