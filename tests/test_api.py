@@ -243,3 +243,11 @@ def test_a_printer_that_finished_importing_reports_done(settings, db):
     db.update_printer(pid, import_done=1)
     app, c = make(settings, db)
     assert c.get("/api/printers").json()["printers"][0]["import"] == {"state": "done", "pct": 100}
+
+
+def test_the_page_and_its_scripts_are_revalidated_so_an_update_shows_up(settings, db):
+    _, c = make(settings, db)
+    assert c.get("/").headers["cache-control"] == "no-cache"
+    assert c.get("/assets/pages.js").headers["cache-control"] == "no-cache"
+    assert c.get("/assets/pages.js").headers.get("etag")                   # so the check is a cheap 304
+    assert c.get("/api/health").headers["cache-control"] == "no-store"

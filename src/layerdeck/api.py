@@ -67,6 +67,10 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
         response = await call_next(request)
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif path.startswith("/assets/") or path == "/" or not path.startswith(("/favicon", "/assets")):
+            # The page and its scripts: always ask whether they changed (a cheap 304 when they haven't). Without this a
+            # browser may keep showing the old dashboard for hours after LayerDeck is updated.
+            response.headers.setdefault("Cache-Control", "no-cache")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
