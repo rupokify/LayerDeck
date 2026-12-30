@@ -12,6 +12,7 @@ details (fans, sensors, bed mesh, files, timelapses).
   Turn on *Recording* (Advanced page) to also save temperature curves and filament per layer while a
   print runs. Prints the app didn't watch are labelled "not recorded".
 - **Timelapses.** If your printer saved a timelapse of a print, it plays right on that print's page.
+- **What the printer is doing.** Before a print starts, and between prints, a Qidi printer works through steps: homing, heating, flushing, cleaning the nozzle, auto bed leveling, bed tilt adjustment, loading and unloading filament. LayerDeck shows the step in plain words with a checklist of the ones done, next to the filament sensor, AI detection, bed tilt and mesh, fans, the light, any Klipper error and the printer's recent messages. So you don't need to walk over to the printer's screen. Printers that don't report these steps simply don't show them.
 - **Spools.** Add the spools you buy, say which printer each is on, and the app keeps count of how much filament is left on every spool and in total. Every print is taken off the spool that was loaded, a spool can be weighed to correct the count, and the print page shows which spool it used and what it cost. It warns when a spool will not last the print that is running. This is the app's own bookkeeping and never sends anything to a printer.
 - **Spoolman.** Already run [Spoolman](https://github.com/Donkie/Spoolman)? Switch the spools over to it under Manage printers. Spoolman then keeps the spools and how much is left; LayerDeck shows them, tells Spoolman how much each finished print used, and keeps the loaded spool in step with the spool's location in Spoolman. Spools live in one place at a time, so nothing is counted twice, and your built-in spools can be copied into Spoolman once.
 - **Several printers.** Add as many as you have (up to 24). Each gets its own dashboard, and *All printers* shows them side by side.
@@ -34,7 +35,7 @@ port, for example `192.168.1.50:4408`.
 | **May work, depends on the firmware** | Printers that offer Klipper as an option or in a modified firmware (for example some Creality K1 and Elegoo Neptune 4 setups). Check with the quick test above. |
 | **Not supported** | **Bambu Lab printers (X1, P1, A1 and so on):** they use their own protocol, not Moonraker. **Prusa printers** (PrusaLink). **OctoPrint-only** setups. **Printers on Marlin firmware** without Moonraker (many stock Ender-style printers). Printers that only work through their maker's cloud app. |
 
-Some Qidi-specific features, such as the Qidi Box panel on the Advanced page, only show up when the printer reports them.
+Some Qidi-specific features, such as the start-up steps (leveling, flushing and so on) and the Qidi Box panel on the Advanced page, only show up when the printer reports them.
 Everything else works with any Moonraker printer.
 
 If you try a printer that isn't in the tested row, please [open an issue](https://github.com/rupokify/LayerDeck/issues)
@@ -79,7 +80,7 @@ Your printers are still only ever read. In Spoolman mode LayerDeck writes to you
 
 ## Mac menu bar app
 
-**LayerDeck Menu** is a small Mac app that puts your printer's progress in the menu bar. Click the icon to see the model, percentage, layer, time left, temperatures and the loaded spool, like a copy of the printer's screen that you can see from your desk. It only reads, so there are no Pause or Stop buttons.
+**LayerDeck Menu** is a small Mac app that puts your printer's progress in the menu bar. Click the icon to see the model, percentage, layer, time left, temperatures and the loaded spool, and what the printer is doing before a print starts (leveling, flushing and so on), like a copy of the printer's screen that you can see from your desk. It only reads, so there are no Pause or Stop buttons.
 
 <p>
 <img src="docs/screenshots/menubar-light.png" alt="LayerDeck Menu showing a print at 41 percent" width="280">
