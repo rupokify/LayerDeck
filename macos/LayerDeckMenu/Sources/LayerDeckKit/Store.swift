@@ -16,6 +16,8 @@ public final class Store: ObservableObject {
     @Published public private(set) var live: Live?
     /// The last few minutes of nozzle, bed and chamber temperatures, for the little trend lines.
     @Published public private(set) var history: [String: [Double]] = [:]
+    /// What the printer has been saying lately (probe results, errors). Only fetched while the popover is open.
+    @Published public private(set) var messages: [Message] = []
     @Published public private(set) var thumbs: [String: NSImage] = [:]
     @Published public private(set) var lastUpdate: Date?
     @Published public var selectedID: Int? {
@@ -23,6 +25,7 @@ public final class Store: ObservableObject {
             UserDefaults.standard.set(selectedID, forKey: Keys.printer)
             live = nil
             history = [:]
+            messages = []
             Task { await refresh() }
         }
     }
@@ -147,6 +150,7 @@ public final class Store: ObservableObject {
             if let p = followed {
                 live = try? await client.live(printer: p.id)
                 record(p)
+                if watching { messages = (try? await client.messages(printer: p.id)) ?? messages }
                 await loadThumb(client, p)
             }
         } catch is CancellationError {
@@ -173,10 +177,18 @@ public final class Store: ObservableObject {
     public var menuBarSymbol: String {
         if case .failed = phase { return "exclamationmark.triangle" }
         if let p = followed, p.status == "offline" { return "exclamationmark.triangle" }
+        if let ph = printerPhase(of: followed), ph.isBusy { return "gearshape" }
         return "square.3.layers.3d"
     }
 
+    /// The printer's phase: from the live reading when there is one, else from the printer list.
+    public func printerPhase(of p: Printer?) -> PrinterPhase? { live?.phase ?? p?.phase }
+
+    /// True while the printer is getting ready to print, when the progress is still 0.
+    public var preparing: Bool { printerPhase(of: followed)?.isPreparing ?? false }
+
     public var menuBarText: String {
+        if showProgressInMenuBar, let p = followed, p.isPrinting, printerPhase(of: p)?.isPreparing == true { return "Prep" }
         guard showProgressInMenuBar, let p = followed, p.isPrinting, let pct = p.progress else { return "" }
         return "\(p.status == "paused" ? "⏸ " : "")\(Int(pct.rounded()))%"
     }

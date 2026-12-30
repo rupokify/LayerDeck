@@ -274,3 +274,16 @@ a.tr:hover { background: var(--card2); }
   .spgrid { grid-template-columns: 1fr; }
   .dlg { padding: 20px; border-radius: 20px; }
 }
+
+/* printer status panel */
+.steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.step { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: var(--card2); color: var(--mut); }
+.step.done { background: var(--goodbg); color: var(--good); }
+.step.now { background: var(--runbg); color: var(--acct); font-weight: 600; }
+.hchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.hchip { display: inline-flex; align-items: baseline; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 12px; }
+.hchip .k { font-weight: 500; opacity: .85; }
+.hchip b { font-weight: 600; }
+.msg { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.msg:last-child { border-bottom: 0; }
+.msg.err { color: var(--bad); }

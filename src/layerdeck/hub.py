@@ -15,6 +15,7 @@ from .analytics import actual_grams, build_overview, clean_name, material, statu
 from .config import Settings, normalise_printer
 from .db import Database, job_from_history
 from .moonraker import Moonraker, MoonrakerError
+from .phases import SequenceTracker, clean_messages, live_names, normalise_status, phase_from
 
 log = logging.getLogger("layerdeck")
 
@@ -53,6 +54,8 @@ def normalise_live(st: dict) -> dict:
         "speed_factor": gm.get("speed_factor"),
         "speed_mms": round(speed / 60, 1) if isinstance(speed, (int, float)) else None,
         "klippy": _f(st.get("webhooks"), "state"),
+        "phase": phase_from(st),
+        "status": normalise_status(st),
     }
 
 
@@ -106,6 +109,9 @@ class Hub:
         self._adv_cache: tuple[float, dict] | None = None
         self._lap_cache: tuple[float, list[dict]] | None = None
         self._webcams: list[dict] | None = None
+        self.tracker = SequenceTracker()
+        self._extra_names: list[str] | None = None
+        self._msg_cache: tuple[float, list[dict]] | None = None
 
     # ---- lifecycle
     def start(self) -> None:
@@ -135,8 +141,9 @@ class Hub:
         while True:
             printing = False
             try:
-                st = await self.mr.query(LIVE_OBJECTS)
+                st = await self.mr.query(await self._live_names())
                 self.live = normalise_live(st)
+                self.tracker.update(self.live.get("phase"))
                 self.live_ts = time.time()
                 self.connected, self.error = True, None
                 printing = self.live["state"] == "printing"
@@ -149,6 +156,28 @@ class Hub:
             except Exception:  # keep the loop alive whatever happens
                 log.exception("live loop error")
             await asyncio.sleep(self.settings.poll_printing if printing else self.settings.poll_idle)
+
+    async def _live_names(self) -> list[str]:
+        """The objects asked for with every poll: the basics, plus the status ones this printer actually has."""
+        if self._extra_names is None:
+            try:
+                if self._objects is None:
+                    self._objects = await self.mr.objects_list()
+                self._extra_names = live_names(self._objects)
+            except MoonrakerError:
+                return LIVE_OBJECTS                       # try the list again on the next poll
+        return LIVE_OBJECTS + [n for n in self._extra_names if n not in LIVE_OBJECTS]
+
+    async def messages(self) -> list[dict]:
+        """What the printer has been saying (probe results, errors, M117 notes), newest first."""
+        if self._msg_cache and time.time() - self._msg_cache[0] < 2.0:
+            return self._msg_cache[1]
+        try:
+            rows = clean_messages(await self.mr.gcode_store(80))
+        except MoonrakerError:
+            rows = self._msg_cache[1] if self._msg_cache else []
+        self._msg_cache = (time.time(), rows)
+        return rows
 
     async def _maybe_record(self) -> None:
         prefs = self.prefs()
@@ -173,6 +202,7 @@ class Hub:
     def live_view(self) -> dict:
         """Live state plus what we know about the job being printed."""
         lv = dict(self.live) if self.live else {"state": "unknown"}
+        lv["sequence"] = self.tracker.view(lv.get("phase"))
         lv.update({"connected": self.connected, "error": self.error, "printer": self.printer["address"], "printer_id": self.pid, "name": self.printer["name"], "updated": self.live_ts})
         job = None
         if lv.get("state") in ("printing", "paused"):
@@ -538,6 +568,7 @@ class Hub:
             "bed": {"min": th.get("axis_minimum"), "max": th.get("axis_maximum")},
             "box": {"count": box.get("box_count"), "loaded_slot": box.get("loaded_slot"),
                     "online": bool(box.get("box0_is_online")), "slots": slots},
+            "phase_names": self.tracker.seen_view(),
             "job_file": current,
             "gcode_files": sorted(({"name": f.get("path"), "size": f.get("size"), "modified": f.get("modified")} for f in gfiles),
                                   key=lambda f: -(f["modified"] or 0)),

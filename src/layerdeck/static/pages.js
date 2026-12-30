@@ -39,13 +39,15 @@
     if (key !== state.stageKey) { state.stageKey = key; $("#stage").innerHTML = stageHtml(lv); wireStage(); }
 
     const printing = lv.state === "printing" || lv.state === "paused";
+    const ph = lv.phase;                                    // what the printer is doing besides printing (Qidi printers)
+    const phaseText = ph && ph.busy && ph.text ? ph.text : "";
     let info = "";
     if (!lv.connected) {
       info = `<div class="notice">Can't reach the printer at ${esc(lv.printer || "the configured address")}. Retrying every few seconds.<div class="mono" style="font-size:12px;margin-top:6px;opacity:.8">${esc(lv.error || "")}</div></div>`;
     } else if (printing && lv.job) {
       const j = lv.job, pct = (lv.progress || 0) * 100;
-      info = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="chip printing">${lv.state === "paused" ? "⏸️ Paused" : "🔥 Printing"}</span><span class="muted" style="font-size:12px">${[j.started ? `started ${hhmm(j.started)}` : "", j.material || ""].filter(Boolean).map(esc).join(" · ")}</span></div>
-        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${U.ring(pct, j.remaining != null ? `${dur(j.remaining)} left` : "")}
+      info = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="chip printing">${lv.state === "paused" ? "⏸️ Paused" : "🔥 Printing"}${phaseText ? ` · ${esc(phaseText)}` : ""}</span><span class="muted" style="font-size:12px">${[j.started ? `started ${hhmm(j.started)}` : "", j.material || ""].filter(Boolean).map(esc).join(" · ")}</span></div>
+        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${U.ring(pct, ph && ph.preparing ? (ph.step ? `Preparing · step ${ph.step}` : "Preparing") : j.remaining != null ? `${dur(j.remaining)} left` : "")}
           <div style="min-width:0;flex:1 1 200px"><div style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600;line-height:1.1;overflow-wrap:anywhere">${esc(cleanName(lv.filename))}</div>
           <div class="mono muted" style="font-size:12px;margin-top:6px;overflow-wrap:anywhere">${esc(lv.filename)}${j.layer_height ? ` · ${j.layer_height.toFixed(2)} mm` : ""}</div></div></div>
         <div class="grid-auto">
@@ -56,8 +58,9 @@
         </div>`;
     } else {
       const lp = state.lastPrint;
-      info = `<div style="display:flex;align-items:center;gap:10px"><span class="chip cancelled">😴 Idle</span><span class="muted" style="font-size:12px">${lv.klippy && lv.klippy !== "ready" ? esc(lv.klippy) : "Printer is ready"}</span></div>
-        <div style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600;line-height:1.1">Nothing printing</div>
+      const busy = ph && ph.busy;
+      info = `<div style="display:flex;align-items:center;gap:10px"><span class="chip ${busy ? "printing" : "cancelled"}">${busy ? `🔧 ${esc(ph.main_label)}` : "😴 Idle"}</span><span class="muted" style="font-size:12px">${busy ? "Not printing" : lv.klippy && lv.klippy !== "ready" ? esc(lv.klippy) : "Printer is ready"}</span></div>
+        <div style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600;line-height:1.1">${busy ? esc(ph.text || ph.main_label) : "Nothing printing"}</div>
         ${lp ? `<div class="grid-auto"><div class="tile" style="grid-column:span 2"><div class="k">Last print · ${when(lp.start)}</div><div class="v ellipsis">${esc(lp.name)}</div></div><div class="tile"><div class="k">Result</div><div class="v">${chip(lp.group)}</div></div><div class="tile"><div class="k">Filament</div><div class="v mono">${num(lp.grams)} g</div></div></div>` : ""}`;
     }
     $("#live-info").innerHTML = info + (lv.connected ? LD.spoolStrip(lv) : "");
@@ -85,6 +88,53 @@
       chamber,
       speed,
     ].join("") : "";
+    renderStatus();
+  }
+
+  // ---------------------------------------------------------------- printer status (what the printer's own screen shows)
+  const HCHIP = { ok: ["var(--good)", "var(--goodbg)"], bad: ["var(--bad)", "var(--badbg)"], off: ["var(--mut)", "var(--card2)"] };
+  const hchip = (k, tone, v) => `<span class="hchip" style="color:${HCHIP[tone][0]};background:${HCHIP[tone][1]}"><span class="k">${esc(k)}</span><b>${esc(v)}</b></span>`;
+
+  function statusChips(st) {
+    const c = [];
+    (st.filament || []).forEach((f) => c.push(f.enabled === false ? hchip("Filament sensor", "off", "Off") : f.detected ? hchip("Filament", "ok", "Detected") : hchip("Filament", "bad", "Not detected")));
+    const lev = st.leveling || {};
+    if (lev.z_tilt_applied != null) c.push(hchip("Bed tilt", lev.z_tilt_applied ? "ok" : "off", lev.z_tilt_applied ? "Adjusted" : "Not adjusted yet"));
+    if (lev.mesh_profile) c.push(hchip("Bed mesh", "ok", lev.mesh_profile));
+    const ai = st.ai;
+    if (ai) {
+      if (ai.foreign_object) c.push(hchip("Foreign object detection", ai.foreign_object.enabled ? "ok" : "off", ai.foreign_object.enabled ? `On · ${ai.foreign_object.sensitivity}` : "Off"));
+      if (ai.spaghetti) c.push(hchip("Spaghetti detection", ai.spaghetti.enabled ? "ok" : "off", ai.spaghetti.enabled ? `On · ${ai.spaghetti.sensitivity}` : "Off"));
+      if (ai.error) c.push(hchip("AI alert", "bad", `${ai.error}${ai.count ? ` ×${ai.count}` : ""}`));
+    }
+    (st.lights || []).forEach((l) => c.push(hchip(l.name, l.on ? "ok" : "off", l.on ? "On" : "Off")));
+    (st.fans || []).forEach((f) => c.push(hchip(f.name, f.speed > 0 ? "ok" : "off", f.speed > 0 ? `${Math.round(f.speed * 100)}%` : "Off")));
+    return c.join("");
+  }
+
+  function renderStatus() {
+    const el = $("#status-card"), lv = state.live;
+    if (!el || !lv) return;
+    const ph = lv.phase, seq = lv.sequence, st = lv.status || {}, msgs = state.messages || [];
+    if (!lv.connected || (!ph && !Object.keys(st).length && !msgs.length)) { el.style.display = "none"; el.innerHTML = ""; return; }
+    const printing = lv.state === "printing" || lv.state === "paused";
+    let head = "Ready", sub = "";
+    if (ph && ph.busy) { head = ph.text || ph.main_label; sub = ph.text && ph.main_label !== head ? ph.main_label : ""; }
+    else if (printing) head = lv.state === "paused" ? "Paused" : "Printing";
+    const steps = seq && (printing || seq.steps.length > 1) ? seq.steps.map((s) => (s.state === "done" ? `<span class="step done">✓ ${esc(s.label)}</span>` : `<span class="step now"><span class="pulse" style="width:8px;height:8px;border-radius:4px;background:var(--acc)"></span>${esc(s.label)}</span>`)).join("") : "";
+    const ks = st.klippy && st.klippy.state && st.klippy.state !== "ready" ? `<div class="notice">Klipper says: ${esc(st.klippy.state)}${st.klippy.message ? ` · ${esc(st.klippy.message)}` : ""}</div>` : "";
+    const chips = statusChips(st);
+    const rows = msgs.slice(0, 6).map((m) => `<div class="msg ${m.level === "error" ? "err" : ""}"><span class="mono muted">${m.time ? hhmm(m.time) : ""}</span><span>${esc(m.text)}</span></div>`).join("");
+    el.style.display = "flex";
+    el.innerHTML = `<div class="between" style="flex-wrap:wrap;gap:10px">${h2("gauge", "Printer status")}${ph && ph.step && ph.busy ? `<span class="chip printing">Step ${ph.step}</span>` : ""}</div>
+      <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:24px;font-weight:600">${esc(head)}</span>${sub ? `<span class="muted">${esc(sub)}</span>` : ""}</div>
+      ${ks}${steps ? `<div class="steps" aria-label="Steps so far">${steps}</div>` : ""}
+      ${chips ? `<div class="hchips">${chips}</div>` : ""}
+      ${rows ? `<div><div class="muted" style="font-size:12px;margin-bottom:4px">Printer messages</div>${rows}</div>` : ""}`;
+  }
+
+  async function loadMessages() {
+    try { state.messages = (await papi("/api/messages")).messages || []; renderStatus(); } catch (e) { /* keep the last list */ }
   }
 
   function importBanner() {
@@ -104,13 +154,17 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill">${icon("cal", 16)}Last 30 days</span></div></header>
       <div id="imp-banner"></div>
       <section class="hero" id="live-card"><div class="stage" id="stage"></div><div id="live-info" style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px;justify-content:center"></div><div class="gauges" id="live-gauges"></div></section>
+      <section class="card" id="status-card" style="display:none;flex-direction:column;gap:14px"></section>
       <div id="ov-body" style="display:flex;flex-direction:column;gap:22px"><div class="empty">Loading…</div></div>`;
     const hr = new Date().getHours();
     $("#sub").textContent = `${hr < 12 ? "Good morning 👋" : hr < 18 ? "Good afternoon 👋" : "Good evening 👋"} · ${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })} · ${p.address}`;
     state.hooks.live = renderLive;
     state.hooks.printers = importBanner;
     importBanner();
+    state.messages = [];
     LD.pollLive();
+    loadMessages();
+    every(loadMessages, 5000);
     await loadOverview();
     every(loadOverview, 60000);
   }
@@ -264,6 +318,15 @@
       <section class="card" style="display:flex;flex-direction:column;gap:14px">${h2("act", "Sensors and switches", "c")}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">${sens}</div></section>`;
   }
 
+  // the status names this printer has reported since LayerDeck started (so any LayerDeck doesn't know yet can be added)
+  function phaseNames(n) {
+    if (!n || (!n.main.length && !n.sub.length)) return "";
+    const row = (r) => `<span class="hchip" style="color:${r.known ? "var(--mut)" : "var(--warn)"};background:var(--card2)"><span class="k mono">${esc(r.name)}</span><b>${esc(r.label)}${r.known ? "" : " · new"}</b></span>`;
+    return `<section class="card" style="display:flex;flex-direction:column;gap:12px"><div class="between">${h2("gauge", "Statuses this printer has reported")}<span class="mono muted" style="font-size:12px">since LayerDeck started</span></div>
+      <div class="muted" style="font-size:13px">The names the printer used for what it was doing. One marked "new" isn't in LayerDeck's list of wording yet, so it is shown tidied up.</div>
+      <div class="hchips">${n.main.map(row).join("")}${n.sub.map(row).join("")}</div></section>`;
+  }
+
   async function advanced() {
     const p = cur();
     let a;
@@ -293,6 +356,7 @@
           <div style="display:flex;flex-direction:column;gap:6px;font-size:12px"><div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:10px;border-radius:2px;background:var(--acc);opacity:.6"></span><span class="mono ellipsis">${esc(a.objects.current || "no object printing")}</span></div><div class="muted" style="display:flex;align-items:center;gap:8px"><span style="width:14px;border-top:2px dashed var(--cyan)"></span>Probed area${a.bed_mesh.profile ? ` · profile ${esc(a.bed_mesh.profile)}` : ""}</div></div></div>
         <div class="card" style="flex:1 1 320px;display:flex;flex-direction:column;gap:12px"><div class="between">${h2("mesh", "Bed mesh", "c")}<span class="mono muted" style="font-size:12px">${mesh ? `${a.bed_mesh.matrix.length} × ${a.bed_mesh.matrix[0].length}` : ""}</span></div>${mesh ? `${mesh.html}<div style="height:10px;border-radius:5px;background:${U.meshLegend()}"></div><div class="mono muted" style="display:flex;justify-content:space-between;font-size:11px"><span>${mesh.lo >= 0 ? "+" : ""}${mesh.lo.toFixed(3)} mm</span><span>height range</span><span>${mesh.hi >= 0 ? "+" : ""}${mesh.hi.toFixed(3)} mm</span></div><div class="muted" style="font-size:12px">${a.probe_last_z != null ? `Probe check: last Z ${num(a.probe_last_z, 3)} mm` : ""}${a.z_tilt_applied ? " · Z tilt applied" : ""}</div>` : `<div class="muted">No bed mesh loaded.</div>`}</div>
         <div class="card" style="flex:1 1 300px;display:flex;flex-direction:column;gap:10px">${h2("file", "Current job file")}${jobRows}</div></section>
+      ${phaseNames(a.phase_names)}
       <section class="card" style="display:flex;flex-direction:column;gap:14px"><div class="between">${h2("box", "Qidi Box and multi-colour")}<span class="chip ${box.online ? "success" : "printing"}">${box.online ? "✅ Box connected" : "📦 No box detected"}</span></div>
         <div class="muted" style="font-size:13px">${box.online ? `Loaded slot: ${esc(box.loaded_slot || "–")}.` : `The printer reports ${box.count || 0} boxes and an external spool as the loaded slot. This is how the panel looks once a box is connected.`}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">${slots}</div></section>

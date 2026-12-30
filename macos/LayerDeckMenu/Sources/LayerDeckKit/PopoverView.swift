@@ -6,6 +6,7 @@ import SwiftUI
 public struct PopoverView: View {
     @ObservedObject var store: Store
     @State private var showSettings = false
+    @AppStorage("showPrinterDetails") private var showDetails = false
     @Environment(\.isSnapshot) private var isSnapshot
     public static let width: CGFloat = 360
 
@@ -51,7 +52,7 @@ public struct PopoverView: View {
                     Text(p.name).font(.system(size: 15, weight: .bold))
                 }
                 Spacer()
-                StatusPill(printer: p)
+                StatusPill(printer: p, phase: store.printerPhase(of: p))
             } else {
                 Text("LayerDeck").font(.headline)
                 Spacer()
@@ -75,18 +76,31 @@ public struct PopoverView: View {
                             detail: p.status == "offline" ? p.error : nil)
                     if p.lastPrint != nil { LastPrintCard(printer: p, image: store.thumb(for: p)) }
                 } else if p.isPrinting {
-                    Printing(printer: p, image: store.thumb(for: p))
+                    Printing(printer: p, phase: store.printerPhase(of: p), image: store.thumb(for: p))
+                    if let seq = store.live?.sequence, !seq.steps.isEmpty { StepsView(steps: seq.steps) }
                     Temperatures(printer: p, live: store.live, history: store.history)
                 } else {
-                    ReadyHero(printer: p)
+                    ReadyHero(printer: p, phase: store.printerPhase(of: p))
+                    if let seq = store.live?.sequence, seq.steps.count > 1 { StepsView(steps: seq.steps).frame(maxWidth: .infinity, alignment: .center) }   // one step is just the heading
                     if p.lastPrint != nil { LastPrintCard(printer: p, image: store.thumb(for: p)) }
                 }
-                if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: p.isPrinting ? p.job?.estGrams : nil) }
+                if p.status != "offline" && p.status != "connecting" {
+                    if let k = store.live?.status?.klippy, let st = k.state, st != "ready" { KlippyNotice(state: st, message: k.message) }
+                    if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: p.isPrinting ? p.job?.estGrams : nil) }
+                    else { NoSpool() }
+                    if let extras = store.live?.status, hasDetails(extras) || !store.messages.isEmpty {
+                        DetailsSection(extras: extras, messages: store.messages, expanded: $showDetails)
+                    }
+                } else if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: nil) }
                 else { NoSpool() }
             } else {
                 Problem(text: "LayerDeck has no printers yet. Add one in the web app.")
             }
         }
+    }
+
+    private func hasDetails(_ e: Extras) -> Bool {
+        !(e.filament ?? []).isEmpty || e.ai != nil || e.leveling != nil || !(e.fans ?? []).isEmpty || !(e.lights ?? []).isEmpty
     }
 
     // MARK: footer
@@ -134,19 +148,22 @@ struct IconButton: View {
 
 struct StatusPill: View {
     let printer: Printer
+    var phase: PrinterPhase? = nil
     @Environment(\.colorScheme) private var scheme
     var body: some View {
+        // While the printer is busy with something (levelling, flushing, loading filament) the pill says what.
+        let busy = (printer.status == "printing" || printer.status == "paused" || printer.status == "idle") && !(phase?.line ?? "").isEmpty
         let colors: (fg: Color, bg: Color) = {
             switch printer.status {
             case "printing": return Tone.good.colors(scheme)
             case "paused": return Tone.warning.colors(scheme)
             case "offline": return Tone.bad.colors(scheme)
-            default: return (Color.primary.opacity(0.78), Color.primary.opacity(0.1))
+            default: return busy ? Tone.accent.colors(scheme) : (Color.primary.opacity(0.78), Color.primary.opacity(0.1))
             }
         }()
         HStack(spacing: 6) {
             Circle().fill(colors.fg).frame(width: 7, height: 7)
-            Text(Format.status(printer)).font(.system(size: 12, weight: .semibold))
+            Text(busy ? (phase?.line ?? "") : Format.status(printer)).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
         }
         .foregroundStyle(colors.fg)
         .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 4)
@@ -181,22 +198,40 @@ struct Ring: View {
     let value: Double
     let paused: Bool
     let label: String
+    /// While the printer is still getting ready the progress is 0, so show that it is working instead.
+    var preparing: Bool = false
+    var step: Int? = nil
     var body: some View {
         let colors: [Color] = paused ? [Color(hex: "#F59E0B"), Color(hex: "#F97316")] : [Color(hex: "#3B82F6"), Color(hex: "#8B5CF6")]
         ZStack {
             Circle().stroke(Color.primary.opacity(0.12), lineWidth: 10)
-            Circle().trim(from: 0, to: CGFloat(min(max(value, 0.005), 1)))
-                .stroke(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .shadow(color: colors[0].opacity(0.45), radius: 6)
-            VStack(spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text("\(Int((value * 100).rounded()))").font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
-                    Text("%").font(.system(size: 17, weight: .semibold, design: .rounded))
+            if preparing {
+                // a short arc going round: busy, not progressing
+                TimelineView(.animation) { ctx in
+                    Circle().trim(from: 0, to: 0.22)
+                        .stroke(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                        .rotationEffect(.degrees(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360 - 90))
+                        .shadow(color: colors[0].opacity(0.45), radius: 6)
                 }
-                Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                VStack(spacing: 3) {
+                    Image(systemName: "gearshape.2.fill").font(.system(size: 26)).foregroundStyle(colors[0])
+                    Text(step.map { "Step \($0)" } ?? "Preparing").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text("Preparing").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                }
+            } else {
+                Circle().trim(from: 0, to: CGFloat(min(max(value, 0.005), 1)))
+                    .stroke(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .shadow(color: colors[0].opacity(0.45), radius: 6)
+                VStack(spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 1) {
+                        Text("\(Int((value * 100).rounded()))").font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                        Text("%").font(.system(size: 17, weight: .semibold, design: .rounded))
+                    }
+                    Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 14)
             }
-            .padding(.horizontal, 14)
         }
         .padding(5)
         .frame(width: 132, height: 132)
@@ -207,11 +242,13 @@ struct Ring: View {
 
 struct Printing: View {
     let printer: Printer
+    var phase: PrinterPhase? = nil
     let image: NSImage?
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Ring(value: (printer.progress ?? 0) / 100, paused: printer.status == "paused", label: remainingLabel)
+            Ring(value: (printer.progress ?? 0) / 100, paused: printer.status == "paused", label: remainingLabel,
+                 preparing: phase?.isPreparing ?? false, step: phase?.step)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Preview(image: image)
@@ -223,7 +260,7 @@ struct Printing: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     if let l = printer.layer, let t = printer.totalLayers, t > 0 { Chip(text: "Layer \(Int(l)) / \(Int(t))") }
-                    if let done = Format.clock(printer.job?.eta) { Chip(text: "Done \(done)") }
+                    if phase?.isPreparing != true, let done = Format.clock(printer.job?.eta) { Chip(text: "Done \(done)") }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,16 +277,20 @@ struct Printing: View {
 /// What the middle of the popover says when nothing is printing.
 struct ReadyHero: View {
     let printer: Printer
+    var phase: PrinterPhase? = nil
     var body: some View {
+        // Idle, but busy with something the printer's own screen would show (loading filament, calibrating...)
+        let busy = phase?.isBusy ?? false
         VStack(spacing: 4) {
             ZStack {
                 Circle().fill(Color.primary.opacity(0.06))
                 Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                Image(systemName: "checkmark").font(.system(size: 36, weight: .semibold)).foregroundStyle(Color(hex: "#16A34A"))
+                if busy { Image(systemName: "gearshape.2.fill").font(.system(size: 34)).foregroundStyle(Color(hex: "#F97316")) }
+                else { Image(systemName: "checkmark").font(.system(size: 36, weight: .semibold)).foregroundStyle(Color(hex: "#16A34A")) }
             }
             .frame(width: 92, height: 92)
-            Text("Ready to print").font(.system(size: 18, weight: .bold)).padding(.top, 6)
-            Text("Nozzle \(Format.degrees(printer.nozzle?.temp)) · Bed \(Format.degrees(printer.bed?.temp))")
+            Text(busy ? (phase?.line ?? "Working") : "Ready to print").font(.system(size: 18, weight: .bold)).padding(.top, 6).multilineTextAlignment(.center)
+            Text(busy ? (phase?.mainLabel ?? "") : "Nozzle \(Format.degrees(printer.nozzle?.temp)) · Bed \(Format.degrees(printer.bed?.temp))")
                 .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
         }
         .frame(maxWidth: .infinity)
@@ -403,6 +444,139 @@ struct Bar: View {
             }
         }
         .frame(height: height)
+    }
+}
+
+/// Lays chips out in rows, wrapping to a new row when one is full.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 340
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            x += s.width + spacing; rowH = max(rowH, s.height)
+        }
+        return CGSize(width: width, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing; rowH = max(rowH, s.height)
+        }
+    }
+}
+
+/// The steps the printer has been through (Homing ✓, Heating ✓, Leveling now).
+struct StepsView: View {
+    let steps: [Steps.Item]
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(steps, id: \.self) { s in
+                let c = (s.isDone ? Tone.good : Tone.accent).colors(scheme)
+                HStack(spacing: 5) {
+                    if s.isDone { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
+                    else { Circle().frame(width: 6, height: 6) }
+                    Text(s.label).font(.system(size: 11.5, weight: s.isDone ? .medium : .bold))
+                }
+                .foregroundStyle(c.fg)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Capsule().fill(c.bg))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct KlippyNotice: View {
+    let state: String
+    let message: String?
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let c = Tone.bad.colors(scheme)
+        Label("Klipper says: \(state)\((message ?? "").isEmpty ? "" : " · " + (message ?? ""))", systemImage: "exclamationmark.octagon.fill")
+            .font(.caption).foregroundStyle(c.fg).fixedSize(horizontal: false, vertical: true)
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(c.bg))
+    }
+}
+
+/// What the printer's own screen shows besides the print: sensors, detection, fans, lights, and its messages.
+struct DetailsSection: View {
+    let extras: Extras
+    let messages: [Message]
+    @Binding var expanded: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    private enum Tint { case ok, bad, off }
+
+    private func chip(_ k: String, _ v: String, _ t: Tint) -> some View {
+        let c: (fg: Color, bg: Color) = {
+            switch t {
+            case .ok: return Tone.good.colors(scheme)
+            case .bad: return Tone.bad.colors(scheme)
+            case .off: return (Color.primary.opacity(0.7), Color.primary.opacity(0.08))
+            }
+        }()
+        return HStack(spacing: 5) {
+            Text(k).font(.system(size: 11)).opacity(0.85)
+            Text(v).font(.system(size: 11, weight: .bold))
+        }
+        .foregroundStyle(c.fg).padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(c.bg))
+    }
+
+    private var chips: [AnyView] {
+        var out: [AnyView] = []
+        for f in extras.filament ?? [] {
+            out.append(AnyView(f.enabled == false ? chip("Filament sensor", "Off", .off) : f.detected == true ? chip("Filament", "Detected", .ok) : chip("Filament", "Not detected", .bad)))
+        }
+        if let z = extras.leveling?.zTiltApplied { out.append(AnyView(chip("Bed tilt", z ? "Adjusted" : "Not adjusted yet", z ? .ok : .off))) }
+        if let m = extras.leveling?.meshProfile, !m.isEmpty { out.append(AnyView(chip("Bed mesh", m, .ok))) }
+        if let f = extras.ai?.foreignObject { out.append(AnyView(chip("Foreign object", f.enabled ? "On · \(f.sensitivity ?? "")" : "Off", f.enabled ? .ok : .off))) }
+        if let s = extras.ai?.spaghetti { out.append(AnyView(chip("Spaghetti", s.enabled ? "On · \(s.sensitivity ?? "")" : "Off", s.enabled ? .ok : .off))) }
+        if let e = extras.ai?.error, !e.isEmpty { out.append(AnyView(chip("AI alert", "\(e)\((extras.ai?.count ?? 0) > 0 ? " ×\(extras.ai?.count ?? 0)" : "")", .bad))) }
+        for l in extras.lights ?? [] { out.append(AnyView(chip(l.name, l.on ? "On" : "Off", l.on ? .ok : .off))) }
+        for f in extras.fans ?? [] {
+            let on = (f.speed ?? 0) > 0
+            out.append(AnyView(chip(f.name, on ? "\(Int(((f.speed ?? 0) * 100).rounded()))%" : "Off", on ? .ok : .off)))
+        }
+        return out
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() } } label: {
+                HStack {
+                    Text("Printer details").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Printer details, \(expanded ? "shown" : "hidden")")
+            if expanded {
+                FlowLayout(spacing: 6) { ForEach(chips.indices, id: \.self) { chips[$0] } }
+                if !messages.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Printer messages").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                        ForEach(messages.prefix(5), id: \.self) { m in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(Format.clock(m.time) ?? "").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
+                                Text(m.text).font(.system(size: 11.5)).foregroundStyle(m.level == "error" ? Tone.bad.colors(scheme).fg : Color.primary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12).panel()
     }
 }
 

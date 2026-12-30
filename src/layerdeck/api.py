@@ -208,7 +208,7 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
             "status": status, "connected": bool(lv.get("connected")), "error": lv.get("error"), "updated": lv.get("updated"),
             "progress": round((lv.get("progress") or 0) * 100) if status in ("printing", "paused") else None,
             "filename": lv.get("filename") if status in ("printing", "paused") else None,
-            "job": job, "layer": lv.get("layer"), "total_layers": lv.get("total_layers"),
+            "job": job, "layer": lv.get("layer"), "total_layers": lv.get("total_layers"), "phase": lv.get("phase"),
             "nozzle": lv.get("nozzle"), "bed": lv.get("bed"), "last_print": last,
             "last_seen": hub.live_ts or None, "spool": spool_checked(hub.pid, lv),
             "import": {"state": imp["state"], "pct": imp["pct"]} if not row.get("import_done") or imp["state"] == "running" else {"state": "done", "pct": 100},
@@ -296,6 +296,11 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
         lv = hub.live_view()
         lv["spool"] = spool_checked(hub.pid, lv)
         return lv
+
+    @app.get("/api/messages")
+    async def messages(printer: int | None = None):
+        """What the printer has been saying lately: probe results, errors and notes, without temperature chatter."""
+        return {"messages": await hub_for(printer).messages()}
 
     @app.get("/api/overview")
     async def overview(printer: int | None = None, days: int = Query(30, ge=7, le=365)):

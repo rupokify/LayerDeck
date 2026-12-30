@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func refreshLabel() {
         guard let button = item.button else { return }
         let image: NSImage?
-        if store.showProgressInMenuBar, let p = store.followed, p.isPrinting, let pct = p.progress {
+        if store.showProgressInMenuBar, let p = store.followed, p.isPrinting, !store.preparing, let pct = p.progress {
             image = Self.ring(pct / 100)
         } else {
             image = NSImage(systemSymbolName: store.menuBarSymbol, accessibilityDescription: "LayerDeck")

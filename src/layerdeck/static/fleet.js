@@ -16,7 +16,10 @@
   };
 
   function cardHtml(p) {
-    const [label, bg, fg] = CHIP[p.status] || CHIP.connecting;
+    let [label, bg, fg] = CHIP[p.status] || CHIP.connecting;
+    const ph = p.phase && p.phase.busy && p.phase.text ? p.phase : null;     // what the printer is doing besides printing
+    if (ph && (p.status === "printing" || p.status === "paused")) label = `${label} · ${ph.text}`;
+    else if (ph && p.status === "idle") { label = `🔧 ${ph.text}`; bg = "var(--runbg)"; fg = "var(--acct)"; }
     const tile = (k, v) => `<div style="padding:10px 12px;border-radius:12px;background:var(--card2);min-width:0"><div style="font-size:11px;color:var(--mut)">${k}</div><div class="mono ellipsis">${v}</div></div>`;
     const t = (x) => (x && x.temp != null ? `${Math.round(x.temp)}°` : "–");
     let body = "";
@@ -24,11 +27,12 @@
       body = `<div style="display:flex;flex-direction:column;gap:10px;padding:10px 0"><div style="font-weight:600;display:flex;align-items:center;gap:8px"><span class="pulse" style="width:8px;height:8px;border-radius:4px;background:var(--acc)"></span>Importing history</div><div class="bar" style="height:10px"><i style="width:${p.import.pct}%"></i></div><div class="mono muted" style="font-size:12px">${p.import.pct}% · you can use the dashboard while this finishes</div></div>`;
     } else if (p.status === "printing" || p.status === "paused") {
       const j = p.job || {};
-      const eta = p.status === "paused" ? "paused" : j.remaining != null ? `${dur(j.remaining)} left · ${hhmm(j.eta)}` : "";
+      const prep = p.phase && p.phase.preparing;
+      const eta = prep ? (p.phase.text || "Preparing") : p.status === "paused" ? "paused" : j.remaining != null ? `${dur(j.remaining)} left · ${hhmm(j.eta)}` : "";
       body = `<div style="display:flex;gap:14px;align-items:center"><div style="width:84px;height:84px;border-radius:16px;flex:0 0 84px;background:var(--card2);border:1px solid var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center">${j.thumb ? `<img alt="" src="${thumb(j.thumb, p.id)}" style="width:100%;height:100%;object-fit:contain">` : ""}</div>
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px"><div class="ellipsis" style="font-weight:600">${esc((p.filename || "").replace(/\.gcode\.3mf$|\.3mf$|\.gcode$/i, ""))}</div>
         <div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="width:${p.progress || 0}%;height:100%;border-radius:5px;background:linear-gradient(90deg,#FFB070,${esc(p.color)})"></div></div>
-        <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span class="mono" style="font-weight:500">${p.progress || 0}%</span><span class="mono muted">${esc(eta)}</span></div></div></div>
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span class="mono" style="font-weight:500">${prep ? "Preparing" : `${p.progress || 0}%`}</span><span class="mono muted ellipsis" style="text-align:right">${esc(eta)}</span></div></div></div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${tile("Nozzle", t(p.nozzle))}${tile("Bed", t(p.bed))}${tile("Material", esc(j.material || "–"))}</div>`;
     } else if (p.status === "idle") {
       const lp = p.last_print;

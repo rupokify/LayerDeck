@@ -85,3 +85,45 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(s.title, "Qidi Translucent Clear PETG")
     }
 }
+
+final class PhaseTests: XCTestCase {
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        let d = JSONDecoder(); d.keyDecodingStrategy = .convertFromSnakeCase
+        return try d.decode(T.self, from: Data(json.utf8))
+    }
+
+    func testLiveWithPhaseStepsAndExtras() throws {
+        let live = try decode(Live.self, """
+        {"state":"printing","phase":{"main":"print_start","sub":"z_tilt_adjust","step":7,"main_label":"Preparing to print",
+         "sub_label":"Leveling the bed (Z tilt)","busy":true,"preparing":true,"text":"Leveling the bed (Z tilt)","known":true},
+         "sequence":{"title":"Preparing to print","finished":false,"steps":[{"label":"Homing","step":1,"state":"done"},{"label":"Leveling the bed (Z tilt)","step":7,"state":"active"}]},
+         "status":{"klippy":{"state":"ready","message":"Printer is ready"},"filament":[{"name":"fs","detected":true,"enabled":true}],
+         "ai":{"foreign_object":{"enabled":true,"sensitivity":"Medium"},"spaghetti":{"enabled":false,"sensitivity":"Medium"},"error":"","count":0},
+         "leveling":{"z_tilt_applied":false,"mesh_profile":"kamp"},"fans":[{"name":"cooling fan","speed":0.6}],"lights":[{"name":"caselight","on":true}]}}
+        """)
+        XCTAssertEqual(live.phase?.line, "Leveling the bed (Z tilt)")
+        XCTAssertTrue(live.phase?.isPreparing ?? false)
+        XCTAssertEqual(live.sequence?.steps.map(\.isDone), [true, false])
+        XCTAssertEqual(live.status?.ai?.foreignObject?.enabled, true)
+        XCTAssertEqual(live.status?.leveling?.zTiltApplied, false)
+        XCTAssertEqual(live.status?.lights?.first?.on, true)
+    }
+
+    func testPrinterWithoutPhaseStillDecodes() throws {
+        let p = try decode(Printer.self, #"{"id":1,"name":"Plain","status":"idle"}"#)
+        XCTAssertNil(p.phase)
+        XCTAssertEqual(PrinterPhase().line, "")
+    }
+
+    func testBusyPhaseFallsBackToTheStage() throws {
+        let ph = try decode(PrinterPhase.self, #"{"main":"filament_load_6","main_label":"Loading filament","busy":true,"text":"Loading filament"}"#)
+        XCTAssertEqual(ph.line, "Loading filament")
+        let quiet = try decode(PrinterPhase.self, #"{"main":"ready","main_label":"Ready","busy":false,"text":""}"#)
+        XCTAssertEqual(quiet.line, "")
+    }
+
+    func testMessages() throws {
+        let r = try decode(MessagesReply.self, #"{"messages":[{"time":1.0,"text":"Result is z=0.57","level":"info"}]}"#)
+        XCTAssertEqual(r.messages.first?.text, "Result is z=0.57")
+    }
+}

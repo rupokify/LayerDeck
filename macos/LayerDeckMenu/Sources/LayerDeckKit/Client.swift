@@ -152,6 +152,10 @@ public final class LayerDeckClient: @unchecked Sendable {
         try await get(Live.self, "/api/live", [URLQueryItem(name: "printer", value: String(id))])
     }
 
+    public func messages(printer id: Int) async throws -> [Message] {
+        try await get(MessagesReply.self, "/api/messages", [URLQueryItem(name: "printer", value: String(id))]).messages
+    }
+
     public func thumbnail(path: String, printer id: Int) async throws -> Data {
         try await getData("/api/thumb", [URLQueryItem(name: "path", value: path), URLQueryItem(name: "printer", value: String(id))])
     }
