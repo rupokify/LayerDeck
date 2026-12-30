@@ -93,7 +93,9 @@ public struct PopoverView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Text(updated).font(.system(size: 11.5)).foregroundStyle(.secondary)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Text(updated).font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
+            }
             Spacer()
             IconButton(symbol: "arrow.up.right.square", help: "Open LayerDeck") { if let u = store.baseURL { NSWorkspace.shared.open(u) } }
             IconButton(symbol: "gearshape", help: "Settings") { showSettings = true }
@@ -103,7 +105,8 @@ public struct PopoverView: View {
 
     private var updated: String {
         guard let d = store.lastUpdate else { return "Not updated yet" }
-        return "Updated " + Banner.ago(d)
+        let s = Int(Date().timeIntervalSince(d))
+        return s < 3 ? "Updated just now" : s < 90 ? "Updated \(s) s ago" : "Updated " + Banner.ago(d)
     }
 }
 

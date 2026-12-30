@@ -4,7 +4,10 @@ import LayerDeckKit
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    /// Held for as long as the app runs: without it macOS slows the timers of a menu bar app nobody is looking at,
+    /// and the numbers fall behind.
+    private var activity: NSObjectProtocol?
     private let store = Store()
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -24,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         popover.behavior = .transient
+        popover.delegate = self
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "Keeping the printer status current")
         popover.animates = true
 
         changes = store.objectWillChange.sink { [weak self] _ in
@@ -63,6 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         img.accessibilityDescription = "LayerDeck progress"
         return img
     }
+
+    func popoverWillShow(_ notification: Notification) {
+        store.watching = true
+        Task { await store.refresh() }                       // don't show what was true a few seconds ago
+    }
+
+    func popoverDidClose(_ notification: Notification) { store.watching = false }
 
     @objc private func toggle(_ sender: Any?) {
         if popover.isShown {

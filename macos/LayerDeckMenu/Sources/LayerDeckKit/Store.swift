@@ -43,6 +43,9 @@ public final class Store: ObservableObject {
     private var failures = 0
 
     public static let pollSeconds: UInt64 = 5
+    /// While the popover is open the numbers are being watched, so ask a little more often.
+    public static let watchingSeconds: UInt64 = 2
+    public var watching = false
 
     /// `autostart: false` is for the snapshot tool and the tests, which drive refreshes themselves.
     public init(autostart: Bool = true) {
@@ -124,7 +127,8 @@ public final class Store: ObservableObject {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(nanoseconds: Store.pollSeconds * 1_000_000_000)
+                let wait = (await self?.watching ?? false) ? Store.watchingSeconds : Store.pollSeconds
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
             }
         }
     }
