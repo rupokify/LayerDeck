@@ -508,20 +508,18 @@ struct KlippyNotice: View {
 /// The row that opens and closes the details panel, which sits beside the popover (see DetailsPanelView).
 struct DetailsRow: View {
     @Binding var open: Bool
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let p = Palette(scheme)
         Button { open.toggle() } label: {
             HStack {
-                Text("Printer details").font(.system(size: 12, weight: .semibold)).foregroundStyle(open ? p.acc : .secondary)
+                Text("Printer details").font(.system(size: 12, weight: .semibold)).foregroundStyle(open ? Color.primary : Color.secondary)
                 Spacer()
-                Image(systemName: open ? "chevron.left" : "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(open ? p.acc : .secondary)
+                Image(systemName: open ? "chevron.left" : "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(open ? Color.primary : Color.secondary)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(12).panel()
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(p.acc, lineWidth: open ? 1.5 : 0))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary, lineWidth: open ? 1.5 : 0))
         .accessibilityLabel("Printer details, \(open ? "shown beside this window" : "hidden")")
     }
 }
