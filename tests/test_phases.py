@@ -22,7 +22,10 @@ def test_printer_without_phases_has_none():
 def test_known_steps_get_plain_wording():
     ph = phase_from(mgr("print_start", "z_tilt_adjust", 7))
     assert ph["text"] == "Leveling the bed (Z tilt)" and ph["step"] == 7 and ph["preparing"] and ph["busy"] and ph["known"]
-    assert phase_from(mgr("print_start", "meshing"))["text"] == "Auto bed leveling"
+    assert phase_from(mgr("print_start", "auto_bed_adjust", 8))["text"] == "Auto bed leveling"
+    assert phase_from(mgr("print_start", "meshing"))["text"] == "Mapping the bed (mesh)"
+    for name in ("tool_head_reset", "change_filament"):                       # seen at the start of a real Qidi Plus 5 print
+        assert phase_from(mgr("print_start", name))["known"] is True
     assert phase_from(mgr("print_start", "flush_filament", 3))["text"] == "Flushing filament"
 
 
