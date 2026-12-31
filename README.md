@@ -34,6 +34,15 @@ details (fans, sensors, bed mesh, files, timelapses).
 - **Runs anywhere.** Python, or Docker on a NAS. It is not installed on the printer.
 - **Update notice.** Once a day LayerDeck asks github.com for the newest release number and shows a quiet notice, with a link to [how to update](https://github.com/rupokify/LayerDeck/wiki/Updating-LayerDeck), when yours is older. That is the only request it makes to the internet. It sends nothing about you, your printers or your prints, and it does nothing if there is no internet. Turn it off under Advanced, *Updates*, or with `LAYERDECK_UPDATE_CHECK=off`.
 
+## Who is this for?
+
+- **Owners of a Klipper/Moonraker printer**, and most of all the **Qidi Plus 5**, who want to see what the printer is doing and what it has used, without walking over to it.
+- **Anyone who wants to track filament and cost**: spools, how much is left, and what each print used. It also works with Spoolman.
+- **People with more than one printer**, who want them all on one page.
+- **Anyone who wants to watch without any risk.** LayerDeck only reads from the printer, so it can't pause, cancel, heat or move anything.
+
+It is **not** a replacement for Fluidd or Mainsail: there are no controls, so use those to run the printer and LayerDeck to watch it. It needs Moonraker, so printers that don't have it can't be added. The licence is non-commercial (see [License](#license)).
+
 ## Supported printers
 
 LayerDeck talks to **Moonraker**, the web service that Klipper-based printers use. If your printer has Moonraker, it
