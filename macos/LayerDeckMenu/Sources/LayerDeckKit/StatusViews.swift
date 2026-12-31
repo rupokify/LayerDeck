@@ -270,7 +270,7 @@ struct FanDial: View {
                 }
                 .frame(width: 24, height: 24)
             }
-            .frame(width: 46, height: 46)
+            .frame(width: 42, height: 42)
             Text(name).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             Text(on ? "\(Int((speed * 100).rounded()))%" : "Off").font(.system(size: 10, design: .monospaced)).foregroundStyle(on ? p.cyanText : p.mut)
         }

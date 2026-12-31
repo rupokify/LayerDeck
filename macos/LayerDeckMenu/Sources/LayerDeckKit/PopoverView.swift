@@ -539,7 +539,7 @@ struct DetailsSection: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(RadialGradient(colors: [p.card, p.card2], center: .init(x: 0.5, y: 0.38), startRadius: 0, endRadius: 260)))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 1))
                 if let fans = extras.fans, !fans.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: min(fans.count, 6)), spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(fans.count, 6)), spacing: 10) {
                         ForEach(fans.indices, id: \.self) { FanDial(name: prettyFan(fans[$0].name), speed: fans[$0].speed ?? 0) }
                     }
                 }
