@@ -1,6 +1,20 @@
-# LayerDeck
+<p align="center">
+  <img src="docs/icons/layerdeck.png" alt="LayerDeck" width="112" height="112">
+</p>
 
-**[Website](https://rupokify.github.io/LayerDeck/)** · [Wiki](https://github.com/rupokify/LayerDeck/wiki) · [Releases](https://github.com/rupokify/LayerDeck/releases)
+<h1 align="center">LayerDeck</h1>
+
+<p align="center">
+  <a href="https://github.com/rupokify/LayerDeck/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rupokify/LayerDeck?label=release&color=ff7a2f"></a>
+  <a href="https://github.com/rupokify/LayerDeck/pkgs/container/layerdeck"><img alt="Docker image: amd64 and arm64" src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white"></a>
+  <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776ab?logo=python&logoColor=white">
+  <img alt="Klipper and Moonraker" src="https://img.shields.io/badge/Klipper-Moonraker-b22222">
+  <img alt="Read only: it never changes anything on the printer" src="https://img.shields.io/badge/printer%20access-read%20only-2e9e6b">
+  <a href="https://github.com/rupokify/LayerDeck/releases?q=mac-v&expanded=true"><img alt="Mac menu bar app, macOS 13 or later" src="https://img.shields.io/badge/mac%20menu%20bar%20app-macOS%2013%2B-555555?logo=apple&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: CC BY-NC-ND 4.0" src="https://img.shields.io/badge/license-CC%20BY--NC--ND%204.0-lightgrey"></a>
+</p>
+
+<p align="center"><b><a href="https://rupokify.github.io/LayerDeck/">Website</a></b> · <a href="https://github.com/rupokify/LayerDeck/wiki">Wiki</a> · <a href="https://github.com/rupokify/LayerDeck/releases">Releases</a></p>
 
 A local, read-only dashboard for 3D printers that run **Klipper with Moonraker**. It was built on a **Qidi Plus 5**. See [Supported printers](#supported-printers) to check whether yours will work.
 It shows each print, how much filament it used, live temperatures and the camera, and the printer's
