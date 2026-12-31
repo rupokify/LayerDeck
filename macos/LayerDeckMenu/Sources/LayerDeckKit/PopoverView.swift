@@ -6,7 +6,6 @@ import SwiftUI
 public struct PopoverView: View {
     @ObservedObject var store: Store
     @State private var showSettings = false
-    @AppStorage("showPrinterDetails") private var showDetails = false
     @Environment(\.isSnapshot) private var isSnapshot
     public static let width: CGFloat = 360
 
@@ -90,7 +89,7 @@ public struct PopoverView: View {
                     if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: p.isPrinting ? p.job?.estGrams : nil) }
                     else { NoSpool() }
                     if let extras = store.live?.status, hasDetails(extras) {
-                        DetailsSection(printer: p, live: store.live, extras: extras, expanded: $showDetails)
+                        DetailsRow(open: $store.detailsOpen)
                     }
                 } else if let sp = store.live?.spool ?? p.spool { SpoolRow(spool: sp, uses: nil) }
                 else { NoSpool() }
@@ -98,10 +97,6 @@ public struct PopoverView: View {
                 Problem(text: "LayerDeck has no printers yet. Add one in the web app.")
             }
         }
-    }
-
-    private func hasDetails(_ e: Extras) -> Bool {
-        !(e.filament ?? []).isEmpty || e.ai != nil || e.leveling != nil || !(e.fans ?? []).isEmpty || !(e.lights ?? []).isEmpty
     }
 
     // MARK: footer
@@ -510,62 +505,29 @@ struct KlippyNotice: View {
     }
 }
 
-/// What the printer's own screen shows besides the print, drawn: the printer with its temperatures and fans, the filament
-/// path, the bed mesh and tilt, AI detection and the case light.
-struct DetailsSection: View {
-    let printer: Printer
-    let live: Live?
-    let extras: Extras
-    @Binding var expanded: Bool
+/// The row that opens and closes the details panel, which sits beside the popover (see DetailsPanelView).
+struct DetailsRow: View {
+    @Binding var open: Bool
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        let f = StatusFacts(printer: printer, live: live, extras: extras)
         let p = Palette(scheme)
-        VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { expanded.toggle() } } label: {
-                HStack {
-                    Text("Printer details").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                    Spacer()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
+        Button { open.toggle() } label: {
+            HStack {
+                Text("Printer details").font(.system(size: 12, weight: .semibold)).foregroundStyle(open ? p.acc : .secondary)
+                Spacer()
+                Image(systemName: open ? "chevron.left" : "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(open ? p.acc : .secondary)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Printer details, \(expanded ? "shown" : "hidden")")
-            if expanded {
-                VStack(spacing: 6) { PrinterDrawing(f: f); TargetsRow(f: f) }
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(RadialGradient(colors: [p.card, p.card2], center: .init(x: 0.5, y: 0.38), startRadius: 0, endRadius: 260)))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 1))
-                if let fans = extras.fans, !fans.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(fans.count, 6)), spacing: 10) {
-                        ForEach(fans.indices, id: \.self) { FanDial(name: prettyFan(fans[$0].name), speed: fans[$0].speed ?? 0) }
-                    }
-                }
-                if extras.filament != nil || extras.leveling != nil {
-                    HStack(alignment: .top, spacing: 8) {
-                        if extras.filament != nil { FilamentMini(f: f) }
-                        if extras.leveling != nil { BedMini(f: f, profile: extras.leveling?.meshProfile) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 8) {
-                    if let ai = extras.ai {
-                        if let d = ai.foreignObject { DetectionCard(name: "Foreign object", state: d.enabled ? "On · \(d.sensitivity ?? "")" : "Off", on: d.enabled, glyph: .eye) }
-                        if let d = ai.spaghetti { DetectionCard(name: "Spaghetti", state: d.enabled ? "On · \(d.sensitivity ?? "")" : "Off", on: d.enabled, glyph: .spaghetti) }
-                    }
-                    if !(extras.lights ?? []).isEmpty { DetectionCard(name: "Case light", state: f.light ? "On" : "Off", on: f.light, glyph: .bulb) }
-                }
-                if let e = extras.ai?.error, !e.isEmpty {
-                    Label("AI alert: \(e)\((extras.ai?.count ?? 0) > 0 ? " ×\(extras.ai?.count ?? 0)" : "")", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(Tone.bad.colors(scheme).fg)
-                }
-            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .padding(12).panel()
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(p.acc, lineWidth: open ? 1.5 : 0))
+        .accessibilityLabel("Printer details, \(open ? "shown beside this window" : "hidden")")
     }
+}
+
+func hasDetails(_ e: Extras) -> Bool {
+    !(e.filament ?? []).isEmpty || e.ai != nil || e.leveling != nil || !(e.fans ?? []).isEmpty || !(e.lights ?? []).isEmpty
 }
 
 struct Banner: View {

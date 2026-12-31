@@ -12,6 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private var changes: AnyCancellable?
+    // The printer-details panel: a second window beside the popover.
+    private lazy var details = DetailsPanelController(store: store, popover: popover)
+    private var clickMonitor: Any?
+    private var keyMonitor: Any?
+    private var resignObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -26,13 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let host = NSHostingController(rootView: PopoverView(store: store))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
-        popover.behavior = .transient
+        // Not .transient: a click in the details panel would count as a click outside the popover and close it. The clicks
+        // outside the app, Esc and switching apps are handled below instead.
+        popover.behavior = .applicationDefined
         popover.delegate = self
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "Keeping the printer status current")
         popover.animates = true
 
         changes = store.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.refreshLabel() }
+            DispatchQueue.main.async { self?.refreshLabel(); self?.details.update() }
         }
         refreshLabel()
         if ProcessInfo.processInfo.environment["LAYERDECK_MENU_DEBUG"] != nil {
@@ -72,9 +79,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func popoverWillShow(_ notification: Notification) {
         store.watching = true
         Task { await store.refresh() }                       // don't show what was true a few seconds ago
+        installMonitors()
     }
 
-    func popoverDidClose(_ notification: Notification) { store.watching = false }
+    func popoverDidShow(_ notification: Notification) { details.update() }
+
+    func popoverDidClose(_ notification: Notification) {
+        store.watching = false
+        removeMonitors()
+        details.hide()
+    }
+
+    // MARK: closing
+
+    private func installMonitors() {
+        removeMonitors()
+        // A click anywhere outside this app (the desktop, another window, the menu bar) closes the popover and the panel.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            Task { @MainActor in self?.closeAll() }
+        }
+        // Esc closes the panel first, then the popover.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53, let self, self.popover.isShown else { return event }
+            if self.details.isVisible { self.store.detailsOpen = false } else { self.popover.performClose(nil) }
+            return nil
+        }
+        resignObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.closeAll() }
+        }
+    }
+
+    private func removeMonitors() {
+        if let m = clickMonitor { NSEvent.removeMonitor(m) }
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        if let o = resignObserver { NotificationCenter.default.removeObserver(o) }
+        clickMonitor = nil; keyMonitor = nil; resignObserver = nil
+    }
+
+    private func closeAll() {
+        details.hide()
+        if popover.isShown { popover.performClose(nil) }
+    }
 
     @objc private func toggle(_ sender: Any?) {
         if popover.isShown {

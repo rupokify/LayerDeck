@@ -183,3 +183,14 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertEqual(UpdateCheck.delay(failures: 9), 6 * 3600)
     }
 }
+
+final class DetailsPanelTests: XCTestCase {
+    func testBoardFanIsLeftOut() {
+        let fans = ["Fan", "Hotend fan", "Cooling fan", "Auxiliary fan", "Chamber circulation fan", "Chamber fan", "Board fan"]
+            .map { Extras.Fan(name: $0, speed: 0.5) }
+        let shown = dialFans(fans).map(\.name)
+        XCTAssertEqual(shown.count, 6)
+        XCTAssertFalse(shown.contains("Board fan"))
+        XCTAssertEqual(dialFans([]).count, 0)
+    }
+}

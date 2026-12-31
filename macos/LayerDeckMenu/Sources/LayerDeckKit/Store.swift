@@ -34,6 +34,10 @@ public final class Store: ObservableObject {
     /// The newest release of this app, when it is newer than the one running. Nil when up to date, switched off or unknown.
     @Published public private(set) var update: AppUpdate?
     @Published public private(set) var updateHiddenUntil: Date?
+    /// Whether the printer-details panel (the one beside the popover) is wanted. It is remembered between launches.
+    @Published public var detailsOpen: Bool {
+        didSet { UserDefaults.standard.set(detailsOpen, forKey: Keys.details) }
+    }
     @Published public var checkForUpdates: Bool {
         didSet {
             UserDefaults.standard.set(checkForUpdates, forKey: Keys.updateCheck)
@@ -45,7 +49,7 @@ public final class Store: ObservableObject {
 
     private enum Keys {
         static let address = "address", username = "username", printer = "printer", showProgress = "showProgress"
-        static let updateCheck = "updateCheck", updateLatest = "updateLatest", updateURL = "updateURL"
+        static let details = "showPrinterDetails", updateCheck = "updateCheck", updateLatest = "updateLatest", updateURL = "updateURL"
         static let updateChecked = "updateChecked", updateFailures = "updateFailures", updateHidden = "updateHidden"
     }
     private var updateLoop: Task<Void, Never>?
@@ -68,6 +72,7 @@ public final class Store: ObservableObject {
         username = d.string(forKey: Keys.username) ?? ""
         showProgressInMenuBar = d.object(forKey: Keys.showProgress) as? Bool ?? true
         checkForUpdates = d.object(forKey: Keys.updateCheck) as? Bool ?? true
+        detailsOpen = d.bool(forKey: Keys.details)
         updateHiddenUntil = d.object(forKey: Keys.updateHidden) as? Date
         let saved = d.object(forKey: Keys.printer) as? Int
         selectedID = saved
@@ -93,12 +98,19 @@ public final class Store: ObservableObject {
         self.username = username
         showProgressInMenuBar = true
         checkForUpdates = false
+        detailsOpen = false
         selectedID = printer
         client = LayerDeckClient(baseURL: url, username: username, password: password)
         phase = .connecting
     }
 
     public var baseURL: URL? { client?.baseURL }
+
+    /// True when there is something to show in the details panel: the printer answers and reports more than the print.
+    public var detailsAvailable: Bool {
+        guard case .ready = phase, let p = followed, p.status != "offline", p.status != "connecting", let e = live?.status else { return false }
+        return hasDetails(e)
+    }
 
     // MARK: what to show
 
