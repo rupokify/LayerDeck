@@ -20,6 +20,7 @@ public struct PopoverView: View {
             if showSettings || store.phase == .needsSetup {
                 SettingsView(store: store, done: { showSettings = false })
             } else {
+                if let u = store.updateToShow { UpdateBanner(update: u, running: store.currentVersion ?? "", hide: { store.hideUpdate() }) }
                 header
                 content
                 footer
@@ -632,5 +633,32 @@ struct ShortNotice: View {
         Label(text, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(c.fg)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 6).fill(c.bg))
+    }
+}
+
+/// "A newer version of this app is out": Download opens the release page, the × hides it for a week.
+struct UpdateBanner: View {
+    let update: AppUpdate
+    let running: String
+    var hide: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = Palette(scheme)
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill").font(.system(size: 22)).foregroundStyle(p.acc)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Version \(update.version) is out").font(.system(size: 12, weight: .semibold))
+                Text("You have \(running)").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button("Download") { NSWorkspace.shared.open(update.url) }
+                .buttonStyle(.borderedProminent).tint(p.acc).controlSize(.small)
+            Button(action: hide) { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary) }
+                .buttonStyle(.plain).help("Hide for 7 days").accessibilityLabel("Hide for 7 days")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.card2))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.acc.opacity(0.4), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }

@@ -23,6 +23,11 @@ struct SettingsView: View {
             field("Password", "") { SecureField("", text: $password) }
             Toggle("Show progress in the menu bar", isOn: $store.showProgressInMenuBar)
             Toggle("Open when I log in", isOn: Binding(get: { launchAtLogin }, set: { setLaunch($0) }))
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Tell me when a new version is out", isOn: $store.checkForUpdates)
+                Text("Once a day this app asks github.com for the newest version number. It sends nothing about you, your printers or your prints, and does nothing without internet.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if let message { Text(message).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 if store.phase != .needsSetup { Button("Cancel") { done() } }

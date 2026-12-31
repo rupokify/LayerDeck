@@ -31,10 +31,24 @@ public final class Store: ObservableObject {
     }
     @Published public private(set) var address: String
     @Published public private(set) var username: String
+    /// The newest release of this app, when it is newer than the one running. Nil when up to date, switched off or unknown.
+    @Published public private(set) var update: AppUpdate?
+    @Published public private(set) var updateHiddenUntil: Date?
+    @Published public var checkForUpdates: Bool {
+        didSet {
+            UserDefaults.standard.set(checkForUpdates, forKey: Keys.updateCheck)
+            if checkForUpdates { startUpdateLoop() } else { updateLoop?.cancel(); update = nil }
+        }
+    }
+    /// The version of the running app (nil when run outside an app bundle, such as in the tests).
+    public private(set) var currentVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
 
     private enum Keys {
         static let address = "address", username = "username", printer = "printer", showProgress = "showProgress"
+        static let updateCheck = "updateCheck", updateLatest = "updateLatest", updateURL = "updateURL"
+        static let updateChecked = "updateChecked", updateFailures = "updateFailures", updateHidden = "updateHidden"
     }
+    private var updateLoop: Task<Void, Never>?
 
     private var client: LayerDeckClient?
     private var loop: Task<Void, Never>?
@@ -53,8 +67,12 @@ public final class Store: ObservableObject {
         address = d.string(forKey: Keys.address) ?? ""
         username = d.string(forKey: Keys.username) ?? ""
         showProgressInMenuBar = d.object(forKey: Keys.showProgress) as? Bool ?? true
+        checkForUpdates = d.object(forKey: Keys.updateCheck) as? Bool ?? true
+        updateHiddenUntil = d.object(forKey: Keys.updateHidden) as? Date
         let saved = d.object(forKey: Keys.printer) as? Int
         selectedID = saved
+        if checkForUpdates { update = savedUpdate() }
+        if autostart { startUpdateLoop() }
         if let url = Format.address(address) {
             phase = .connecting
             let user = username
@@ -74,6 +92,7 @@ public final class Store: ObservableObject {
         address = url.absoluteString
         self.username = username
         showProgressInMenuBar = true
+        checkForUpdates = false
         selectedID = printer
         client = LayerDeckClient(baseURL: url, username: username, password: password)
         phase = .connecting
@@ -119,6 +138,70 @@ public final class Store: ObservableObject {
     }
 
     public var savedPassword: String { Keychain.load() }
+
+    // MARK: new versions of this app
+
+    /// The notice to show now: a newer release that has not been hidden.
+    public var updateToShow: AppUpdate? {
+        guard let u = update else { return nil }      // nil already when the check is switched off
+        if let t = updateHiddenUntil, t > Date() { return nil }
+        return u
+    }
+
+    /// The little ×: hide the notice for a week.
+    public func hideUpdate() {
+        let t = Date().addingTimeInterval(7 * 24 * 3600)
+        updateHiddenUntil = t
+        UserDefaults.standard.set(t, forKey: Keys.updateHidden)
+    }
+
+    /// The last answer from GitHub, kept so the notice still shows when there is no internet. Nil unless it is newer than this app.
+    private func savedUpdate() -> AppUpdate? {
+        let d = UserDefaults.standard
+        guard let v = d.string(forKey: Keys.updateLatest), let l = d.string(forKey: Keys.updateURL), let url = URL(string: l) else { return nil }
+        return newer(AppUpdate(version: v, url: url))
+    }
+
+    private func newer(_ u: AppUpdate?) -> AppUpdate? {
+        guard let u, let cur = currentVersion, UpdateCheck.isNewer(u.version, than: cur) else { return nil }
+        return u
+    }
+
+    private func startUpdateLoop() {
+        guard currentVersion != nil, checkForUpdates else { return }
+        updateLoop?.cancel()
+        updateLoop = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)          // not at start-up
+            while !Task.isCancelled {
+                await self?.checkForUpdateIfDue()
+                try? await Task.sleep(nanoseconds: 3600 * 1_000_000_000)
+            }
+        }
+    }
+
+    private func checkForUpdateIfDue() async {
+        guard checkForUpdates else { return }
+        let d = UserDefaults.standard
+        let fails = d.integer(forKey: Keys.updateFailures)
+        if let last = d.object(forKey: Keys.updateChecked) as? Date, Date().timeIntervalSince(last) < UpdateCheck.delay(failures: fails) { return }
+        do {
+            let found = try await UpdateCheck.fetch()
+            d.set(Date(), forKey: Keys.updateChecked); d.set(0, forKey: Keys.updateFailures)
+            if let found { d.set(found.version, forKey: Keys.updateLatest); d.set(found.url.absoluteString, forKey: Keys.updateURL) }
+            update = newer(found)
+        } catch is CancellationError {
+            return
+        } catch {
+            // No internet or GitHub is busy: keep what we knew and try again later.
+            d.set(Date(), forKey: Keys.updateChecked); d.set(fails + 1, forKey: Keys.updateFailures)
+        }
+    }
+
+    /// For the snapshot tool: show the notice as if this version was running.
+    public func previewUpdate(_ u: AppUpdate, running: String) {
+        currentVersion = running
+        update = newer(u)
+    }
 
     // MARK: polling
 

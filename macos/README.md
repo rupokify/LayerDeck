@@ -29,7 +29,7 @@ You can only see your printers while your Mac can reach LayerDeck, at home or th
 
 ## Your data
 
-- The app talks only to the address you give it. It has no analytics and sends nothing anywhere else.
+- The app talks to the address you give it. It has no analytics. The one other request it makes is the **update notice**: once a day it asks github.com for the newest version number of this app, and shows a quiet banner with a Download button when yours is older. It sends nothing about you, your printers or your prints, and it does nothing without internet. Switch it off in Settings, under *Tell me when a new version is out*. The × on the banner hides it for a week.
 - Your LayerDeck password is kept in the macOS Keychain, not in a file.
 - It signs in the same way your browser does, reads the printers' status and previews, and never changes anything.
 

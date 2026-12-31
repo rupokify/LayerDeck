@@ -137,3 +137,49 @@ final class PhaseTests: XCTestCase {
         XCTAssertFalse(f.toolFans)          // the toolhead fans are off, and the board fan doesn't count as one
     }
 }
+
+final class UpdateCheckTests: XCTestCase {
+    func testVersionOrder() {
+        XCTAssertTrue(UpdateCheck.isNewer("1.2.5", than: "1.2.4"))
+        XCTAssertTrue(UpdateCheck.isNewer("1.2.10", than: "1.2.9"))      // numbers, not text
+        XCTAssertTrue(UpdateCheck.isNewer("1.3", than: "1.2.9"))
+        XCTAssertTrue(UpdateCheck.isNewer("2.0.0", than: "1.9.9"))
+        XCTAssertFalse(UpdateCheck.isNewer("1.2.4", than: "1.2.4"))
+        XCTAssertFalse(UpdateCheck.isNewer("1.2.4", than: "1.2.4.0"))
+        XCTAssertFalse(UpdateCheck.isNewer("1.2.3", than: "1.2.4"))
+        XCTAssertTrue(UpdateCheck.isNewer("mac-v1.2.5", than: "v1.2.4"))
+    }
+
+    private func releases(_ items: [(String, Bool, Bool, String)]) -> Data {
+        let arr = items.map { ["tag_name": $0.0, "draft": $0.1, "prerelease": $0.2, "html_url": $0.3] as [String: Any] }
+        return try! JSONSerialization.data(withJSONObject: arr)
+    }
+
+    func testNewestIsTheHighestMacRelease() {
+        let base = "https://github.com/rupokify/LayerDeck/releases/tag/"
+        let data = releases([
+            ("v2.9.0", false, false, base + "v2.9.0"),                 // the server, not the Mac app
+            ("mac-v1.2.9", false, false, base + "mac-v1.2.9"),
+            ("mac-v1.2.10", false, false, base + "mac-v1.2.10"),
+            ("mac-v1.3.0", true, false, base + "mac-v1.3.0"),          // a draft
+            ("mac-v1.4.0", false, true, base + "mac-v1.4.0"),          // a pre-release
+        ])
+        let u = UpdateCheck.newest(in: data)
+        XCTAssertEqual(u?.version, "1.2.10")
+        XCTAssertEqual(u?.url.absoluteString, base + "mac-v1.2.10")
+    }
+
+    func testOnlyLinksToThisProjectAreAccepted() {
+        let data = releases([("mac-v9.9.9", false, false, "https://evil.example.com/download")])
+        XCTAssertNil(UpdateCheck.newest(in: data))
+        XCTAssertNil(UpdateCheck.newest(in: Data("not json".utf8)))
+        XCTAssertNil(UpdateCheck.newest(in: releases([])))
+    }
+
+    func testRetryDelay() {
+        XCTAssertEqual(UpdateCheck.delay(failures: 0), 24 * 3600)
+        XCTAssertEqual(UpdateCheck.delay(failures: 1), 3600)
+        XCTAssertEqual(UpdateCheck.delay(failures: 2), 7200)
+        XCTAssertEqual(UpdateCheck.delay(failures: 9), 6 * 3600)
+    }
+}
