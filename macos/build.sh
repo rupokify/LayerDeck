@@ -4,7 +4,7 @@
 # right-click > Open (macOS 14 and earlier) or System Settings > Privacy & Security > Open Anyway (macOS 15 and later).
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${1:-1.2.4}"
+VERSION="${1:-1.3.0}"
 PKG=LayerDeckMenu
 APP="dist/LayerDeck Menu.app"
 
