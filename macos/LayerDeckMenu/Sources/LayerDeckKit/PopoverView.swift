@@ -201,16 +201,19 @@ struct Ring: View {
     /// While the printer is still getting ready the progress is 0, so show that it is working instead.
     var preparing: Bool = false
     var step: Int? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let colors: [Color] = paused ? [Color(hex: "#F59E0B"), Color(hex: "#F97316")] : [Color(hex: "#3B82F6"), Color(hex: "#8B5CF6")]
         ZStack {
             Circle().stroke(Color.primary.opacity(0.12), lineWidth: 10)
             if preparing {
                 // a short arc going round: busy, not progressing
-                TimelineView(.animation) { ctx in
+                TimelineView(.animation(paused: reduceMotion)) { ctx in
+                    // with Reduce Motion on, the arc stays put instead of going round
+                    let t = reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate
                     Circle().trim(from: 0, to: 0.22)
                         .stroke(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        .rotationEffect(.degrees(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360 - 90))
+                        .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360 - 90))
                         .shadow(color: colors[0].opacity(0.45), radius: 6)
                 }
                 VStack(spacing: 3) {
@@ -514,12 +517,13 @@ struct DetailsSection: View {
     let extras: Extras
     @Binding var expanded: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let f = StatusFacts(printer: printer, live: live, extras: extras)
         let p = Palette(scheme)
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() } } label: {
+            Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { expanded.toggle() } } label: {
                 HStack {
                     Text("Printer details").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     Spacer()

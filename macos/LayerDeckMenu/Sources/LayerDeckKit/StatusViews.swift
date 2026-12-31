@@ -78,11 +78,13 @@ struct StatusFacts {
 struct PrinterDrawing: View {
     let f: StatusFacts
     @Environment(\.colorScheme) private var scheme
+    /// With Reduce Motion on, nothing moves: the fans stand still and the filament and pulse rings are drawn at rest.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let animated = f.toolFans || f.circFan || f.detected || f.ai
+        let animated = (f.toolFans || f.circFan || f.detected || f.ai) && !reduceMotion
         TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animated)) { ctx in
-            Canvas { g, size in draw(g, size, ctx.date.timeIntervalSinceReferenceDate) }
+            Canvas { g, size in draw(g, size, reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate) }
         }
         .aspectRatio(496.0 / 446.0, contentMode: .fit)
         .accessibilityElement(children: .ignore)
@@ -243,6 +245,7 @@ struct FanDial: View {
     let name: String
     let speed: Double
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let p = Palette(scheme), on = speed > 0
         VStack(spacing: 1) {
@@ -253,9 +256,9 @@ struct FanDial: View {
                         .stroke(LinearGradient(colors: [Color(hex: "#12B5A2"), Color(hex: "#43D9C5")], startPoint: .topLeading, endPoint: .bottomTrailing), style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .rotationEffect(.degrees(-90)).shadow(color: p.cyan.opacity(0.8), radius: 3)
                 }
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !on)) { ctx in
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !on || reduceMotion)) { ctx in
                     Canvas { g, s in
-                        let r = s.width / 2, angle = on ? ctx.date.timeIntervalSinceReferenceDate * 320 : 0
+                        let r = s.width / 2, angle = on && !reduceMotion ? ctx.date.timeIntervalSinceReferenceDate * 320 : 0
                         for a in [0.0, 120, 240] {
                             g.drawLayer { l in
                                 l.translateBy(x: r, y: r); l.rotate(by: .degrees(angle + a))
