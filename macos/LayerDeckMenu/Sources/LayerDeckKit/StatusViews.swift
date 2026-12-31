@@ -362,25 +362,38 @@ struct BedMini: View {
     var body: some View {
         let p = Palette(scheme)
         MiniTile(title: "Bed mesh" + ((profile ?? "").isEmpty ? "" : " · \(profile ?? "")")) {
-            HStack(alignment: .top, spacing: 8) {
-                Canvas { g, s in
-                    guard let m = f.mesh, let first = m.first else {
-                        g.draw(Text("No mesh").font(.system(size: 10)).foregroundColor(p.mut), at: CGPoint(x: s.width / 2, y: s.height / 2)); return
+            if let m = f.mesh, let first = m.first {
+                HStack(alignment: .top, spacing: 8) {
+                    Canvas { g, s in
+                        let (lo, hi) = meshRange(m), cell = min(s.width / CGFloat(first.count), s.height / CGFloat(m.count))
+                        for (i, row) in m.enumerated() { for (j, v) in row.enumerated() {
+                            g.fill(Path(roundedRect: CGRect(x: CGFloat(j) * cell, y: CGFloat(i) * cell, width: cell - 2, height: cell - 2), cornerRadius: 3), with: .color(p.mesh((v - lo) / (hi - lo))))
+                        } }
                     }
-                    let (lo, hi) = meshRange(m), cell = min(s.width / CGFloat(first.count), s.height / CGFloat(m.count))
-                    for (i, row) in m.enumerated() { for (j, v) in row.enumerated() {
-                        g.fill(Path(roundedRect: CGRect(x: CGFloat(j) * cell, y: CGFloat(i) * cell, width: cell - 2, height: cell - 2), cornerRadius: 3), with: .color(p.mesh((v - lo) / (hi - lo))))
-                    } }
-                }
-                .frame(width: 62, height: 62)
-                VStack(alignment: .leading, spacing: 6) {
-                    // a spirit level: the bubble sits in the middle when the bed is level, and to one side when it isn't
-                    ZStack {
-                        Capsule().fill(p.card).overlay(Capsule().strokeBorder(p.line, lineWidth: 1.5)).frame(height: 14)
-                        Rectangle().fill(p.line).frame(width: 1.5, height: 14)
-                        Circle().fill(f.tiltOK ? p.good : p.amb).frame(width: 9, height: 9).offset(x: f.tiltOK ? 0 : 14)
+                    .frame(width: 62, height: 62)
+                    VStack(alignment: .leading, spacing: 6) {
+                        // a spirit level: the bubble sits in the middle when the bed is level, and to one side when it isn't
+                        ZStack {
+                            Capsule().fill(p.card).overlay(Capsule().strokeBorder(p.line, lineWidth: 1.5)).frame(height: 14)
+                            Rectangle().fill(p.line).frame(width: 1.5, height: 14)
+                            Circle().fill(f.tiltOK ? p.good : p.amb).frame(width: 9, height: 9).offset(x: f.tiltOK ? 0 : 14)
+                        }
                     }
                 }
+            } else {
+                // nothing to draw: an empty dashed grid with a caption, centred, and no level or scale
+                VStack(spacing: 4) {
+                    Canvas { g, s in
+                        let cell = s.width / 4
+                        for i in 0..<4 { for j in 0..<4 {
+                            let r = CGRect(x: CGFloat(j) * cell + 1, y: CGFloat(i) * cell + 1, width: cell - 3, height: cell - 3)
+                            g.stroke(Path(roundedRect: r, cornerRadius: 3), with: .color(p.mut.opacity(0.45)), style: StrokeStyle(lineWidth: 1.2, dash: [2.5, 2.5]))
+                        } }
+                    }
+                    .frame(width: 44, height: 44)
+                    Text("No mesh loaded").font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
             if let m = f.mesh {
                 let (lo, hi) = meshRange(m)
