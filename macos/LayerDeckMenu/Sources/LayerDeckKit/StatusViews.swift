@@ -298,7 +298,7 @@ struct MiniTile<Content: View>: View {
             content
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)   // tiles side by side grow to the same height
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.card2))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.line, lineWidth: 1))
     }
@@ -347,6 +347,7 @@ struct FilamentMini: View {
                 }
             }
             .aspectRatio(250.0 / 96.0, contentMode: .fit)
+            Spacer(minLength: 0)   // the status tag sits at the bottom, whatever the height
             if !f.hasSensor { StateTag(text: "No sensor", kind: .off) }
             else if !f.sensorEnabled { StateTag(text: "Sensor off", kind: .off) }
             else if f.detected { StateTag(text: "Detected", kind: .good) }
@@ -403,6 +404,7 @@ struct BedMini: View {
                         .font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
+            Spacer(minLength: 0)
             StateTag(text: f.tiltOK ? "Tilt adjusted" : "Tilt not adjusted", kind: f.tiltOK ? .good : .warn)
         }
     }

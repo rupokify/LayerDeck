@@ -548,6 +548,7 @@ struct DetailsSection: View {
                         if extras.filament != nil { FilamentMini(f: f) }
                         if extras.leveling != nil { BedMini(f: f, profile: extras.leveling?.meshProfile) }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
                     if let ai = extras.ai {
