@@ -8,6 +8,14 @@
 
   const titleOf = (p) => `<h1 style="display:flex;align-items:center;gap:12px"><span style="width:14px;height:14px;border-radius:7px;background:${esc(p.color)};flex:0 0 14px"></span>${esc(p.name)}</h1>`;
 
+  // "today at 13:04", "tomorrow at 02:15", "Sat at 09:40"
+  function finishWhen(ts) {
+    const d = new Date(ts * 1000), now = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(d) - day(now)) / 86400000);
+    const word = diff <= 0 ? "today" : diff === 1 ? "tomorrow" : d.toLocaleDateString([], { weekday: "short" });
+    return `${word} at ${hhmm(ts)}`;
+  }
+
   // ---------------------------------------------------------------- live card (overview)
   function stageHtml(lv) {
     const pid = state.pid, job = lv.job;
@@ -47,13 +55,12 @@
     } else if (printing && lv.job) {
       const j = lv.job, pct = (lv.progress || 0) * 100;
       info = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="chip printing">${lv.state === "paused" ? "⏸️ Paused" : "🔥 Printing"}${phaseText ? ` · ${esc(phaseText)}` : ""}</span><span class="muted" style="font-size:12px">${[j.started ? `started ${hhmm(j.started)}` : "", j.material || ""].filter(Boolean).map(esc).join(" · ")}</span></div>
-        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${U.ring(pct, j.remaining != null ? `${dur(j.remaining)} left` : "", 150, ph && ph.preparing ? { step: ph.step } : null)}
+        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${U.ring(pct, "", 150, ph && ph.preparing ? { step: ph.step } : null)}
           <div style="min-width:0;flex:1 1 200px"><div style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600;line-height:1.1;overflow-wrap:anywhere">${esc(cleanName(lv.filename))}</div>
-          <div class="mono muted" style="font-size:12px;margin-top:6px;overflow-wrap:anywhere">${esc(lv.filename)}${j.layer_height ? ` · ${j.layer_height.toFixed(2)} mm` : ""}</div></div></div>
+          <div class="mono muted" style="font-size:12px;margin-top:6px;overflow-wrap:anywhere">${esc(lv.filename)}${j.layer_height ? ` · ${j.layer_height.toFixed(2)} mm` : ""}</div>
+          ${j.remaining != null ? `<div class="tleft"${ph && ph.preparing ? ` style="opacity:.55" title="An estimate until printing starts"` : ""}><div class="mono tl-n">${dur(j.remaining)}</div><div class="tl-s"><b>left</b>${j.eta != null ? ` · finishes ${finishWhen(j.eta)}` : ""}</div></div>` : ""}</div></div>
         <div class="grid-auto"${ph && ph.preparing ? ` style="opacity:.5" title="Available once printing starts"` : ""}>
           <div class="tile"><div class="k">Layer</div><div class="v mono">${lv.layer ?? "–"}/${lv.total_layers ?? "–"}</div></div>
-          <div class="tile"><div class="k">Time left</div><div class="v mono">${j.remaining != null ? dur(j.remaining) : "–"}</div></div>
-          <div class="tile"><div class="k">Finishes</div><div class="v mono">${j.eta != null ? hhmm(j.eta) : "–"}</div></div>
           <div class="tile"><div class="k">Extruded</div><div class="v mono">${j.extruded_grams != null ? `${num(j.extruded_grams)} g` : "–"}</div><div class="k mono">${j.est_grams ? `of ${num(j.est_grams)} g est.` : ""}</div></div>
         </div>`;
     } else {
@@ -63,32 +70,53 @@
         <div style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600;line-height:1.1">${busy ? esc(ph.text || ph.main_label) : "Nothing printing"}</div>
         ${lp ? `<div class="grid-auto"><div class="tile" style="grid-column:span 2"><div class="k">Last print · ${when(lp.start)}</div><div class="v ellipsis">${esc(lp.name)}</div></div><div class="tile"><div class="k">Result</div><div class="v">${chip(lp.group)}</div></div><div class="tile"><div class="k">Filament</div><div class="v mono">${num(lp.grams)} g</div></div></div>` : ""}`;
     }
-    $("#live-info").innerHTML = info + (lv.connected ? LD.spoolStrip(lv) : "");
-
-    const n = lv.nozzle || {}, b = lv.bed || {}, c = lv.chamber || {};
-    const t = (v) => (v == null ? "–" : `${Math.round(v)}°`);
-    const sub = (x, off = "off") => (x && x.target > 0 ? `target ${Math.round(x.target)}°` : off);
-    // a heater: heating up, at its target, cooling down or off
-    const heater = (name, x, max, iconName, iconColor, ramp) => {
-      const temp = x.temp, target = x.target || 0, hotNow = temp != null && temp >= 50;
-      let pill, tone;
-      if (target > 0) { pill = temp < target - 3 ? `Heating to ${Math.round(target)}°` : "At target"; tone = temp < target - 3 ? "run" : "good"; }
-      else if (hotNow) { pill = "Cooling down"; tone = "cool"; }
-      else { pill = "Off"; tone = "cool"; }
-      return U.gauge({ display: temp == null ? "–" : Math.round(temp), unit: "°C", frac: (temp || 0) / max, ramp, label: name, icon: iconName, iconColor, pill, tone, target: target > 0 ? target / max : null, off: target <= 0 && !hotNow, sub: target > 0 ? `target ${Math.round(target)}°` : "off" });
-    };
-    const chamberHot = c.temp != null && c.temp >= 30;
-    const chamber = c.target > 0 ? heater("Chamber", c, 65, "box", "var(--cyan)", "cool")
-      : U.gauge({ display: c.temp == null ? "–" : Math.round(c.temp), unit: "°C", frac: (c.temp || 0) / 65, ramp: "cool", label: "Chamber", icon: "box", iconColor: "var(--cyan)", pill: chamberHot ? "Passive heat" : "Passive", tone: chamberHot ? "cyan" : "cool", off: !chamberHot, sub: "passive" });
+    $("#live-info").innerHTML = info;
+    $("#live-spool").innerHTML = lv.connected ? LD.spoolStrip(lv) : "";
+    // The temperatures live in the Printer status drawing below. Speed is the one dial left up here.
     const sf = lv.speed_factor;
-    const speed = U.gauge({ display: sf != null ? Math.round(sf * 100) : "–", unit: "%", frac: (sf || 0) / 2, ramp: "speed", label: "Speed", icon: "gauge", iconColor: "var(--blue)", pill: lv.speed_mms != null ? `${lv.speed_mms} mm/s` : "", tone: "blue", target: 0.5, sub: "of 100% set" });
-    $("#live-gauges").innerHTML = lv.connected ? [
-      heater("Nozzle", n, 300, "flame", "var(--acc)", "heat"),
-      heater("Bed", b, 120, "plate", "var(--acc)", "heat"),
-      chamber,
-      speed,
-    ].join("") : "";
+    $("#live-speed").innerHTML = lv.connected ? U.gauge({ display: sf != null ? Math.round(sf * 100) : "–", unit: "%", frac: (sf || 0) / 2, ramp: "speed", label: "Speed", icon: "gauge", iconColor: "var(--blue)", pill: lv.speed_mms != null ? `${lv.speed_mms} mm/s` : "", tone: "blue", target: 0.5, sub: "of 100% set" }) : "";
     renderStatus();
+  }
+
+  // ---------------------------------------------------------------- updates (a quiet notice when a newer LayerDeck exists)
+  const EXT = () => icon("ext", 13, 2.2);
+  const hiddenUpdate = (u) => { try { const h = JSON.parse(localStorage.getItem("ld-update-hide") || "null"); return !!(h && h.v === u.latest && h.until > Date.now()); } catch (e) { return false; } };
+  const ago = (ts) => { const d = Math.floor((Date.now() / 1000 - ts) / 86400); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+
+  function updateNoticeHtml() {
+    const u = state.update;
+    if (!u || !u.allowed) return "";
+    if (!u.asked) return `<div class="upd-card" role="status"><span class="upd-ic">${icon("up", 18, 2.2)}</span><div class="upd-tx"><b>LayerDeck will tell you when a new version is out</b><span>Once a day it asks github.com for the newest release number. It sends nothing about you, your printers or your prints, and without internet it just carries on. You can turn it off under Advanced, Updates.</span></div><button type="button" class="upd-btn" data-upd="keep">Got it</button><button type="button" class="upd-btn ghost" data-upd="off">Turn it off</button></div>`;
+    if (u.enabled && u.available && !hiddenUpdate(u)) return `<div class="upd-card" role="status"><span class="upd-ic">${icon("up", 18, 2.2)}</span><div class="upd-tx"><b>LayerDeck ${esc(u.latest)} is available</b><span>You are on ${esc(u.current)}${u.released ? ` · released ${ago(u.released)}` : ""}</span></div><a class="upd-btn pri" href="${esc(u.wiki)}" target="_blank" rel="noopener">How to update ${EXT()}</a><a class="upd-btn" href="${esc(u.url)}" target="_blank" rel="noopener">What's new ${EXT()}</a><button type="button" class="upd-x" data-upd="hide" aria-label="Hide for a week">${icon("x", 14, 2.2)}</button></div>`;
+    return "";
+  }
+  function renderUpdateSlot() {
+    const el = $("#update-slot");
+    if (!el) return;
+    el.innerHTML = updateNoticeHtml();
+    el.querySelectorAll("[data-upd]").forEach((b) => (b.onclick = async () => {
+      const act = b.dataset.upd;
+      if (act === "hide") { localStorage.setItem("ld-update-hide", JSON.stringify({ v: state.update.latest, until: Date.now() + 7 * 86400000 })); }
+      else { try { state.update = await send("PUT", "/api/updates", act === "off" ? { enabled: false } : { asked: true }); LD.renderFooter(); } catch (e) { /* the notice stays; try again */ } }
+      renderUpdateSlot();
+    }));
+  }
+
+  // Advanced, Updates
+  function renderUpdateCard() {
+    const el = $("#update-card"), u = state.update;
+    if (!el) return;
+    if (!u || !u.allowed) { el.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;flex:1"><div class="between">${h2("up", "Updates")}</div><div class="muted">The check for new versions was turned off by whoever runs this server (<span class="mono">LAYERDECK_UPDATE_CHECK=off</span>). You are on ${esc(u ? u.current : "")}. <a href="${esc((u && u.wiki) || "")}" target="_blank" rel="noopener">How to update</a></div></div>`; return; }
+    const checked = u.checked ? new Date(u.checked * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "not yet";
+    el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px;flex:1;min-width:0">
+      <div class="between" style="flex-wrap:nowrap;gap:16px"><div>${h2("up", "Updates")}<div class="muted" style="margin-top:6px"><b style="color:var(--text)">Tell me when a new version is out.</b> A notice appears at the top of the overview and next to the version at the bottom.</div></div>
+        <button type="button" class="upd-sw ${u.enabled ? "on" : ""}" id="upd-sw" role="switch" aria-checked="${u.enabled}" aria-label="Tell me when a new version is out"><i></i></button></div>
+      <div class="upd-facts"><div class="tile"><div class="k">You are on</div><div class="v mono">${esc(u.current)}</div></div><div class="tile"><div class="k">Latest</div><div class="v mono">${u.latest ? esc(u.latest) : "–"}</div></div><div class="tile"><div class="k">Last checked</div><div class="v mono">${u.enabled ? esc(checked) : "off"}</div></div></div>
+      ${u.enabled && u.error ? `<div class="muted" style="font-size:12.5px">${esc(u.error)}. ${u.latest ? "Showing the last answer. " : ""}LayerDeck tries again later; nothing else depends on it.</div>` : ""}
+      <div class="upd-priv">${icon("shield", 18, 2)}<div><b>What it sends.</b> Once a day LayerDeck asks github.com for the newest release number. It sends nothing about you, your printers or your prints. Turn it off and LayerDeck makes no internet requests at all.</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="upd-now"${u.enabled ? "" : " disabled"}>Check now</button><a class="btn" href="${esc(u.wiki)}" target="_blank" rel="noopener">How to update ${EXT()}</a></div></div>`;
+    $("#upd-sw").onclick = async () => { try { state.update = await send("PUT", "/api/updates", { enabled: !u.enabled }); } catch (e) { return; } LD.renderFooter(); renderUpdateCard(); };
+    $("#upd-now").onclick = async (ev) => { ev.target.textContent = "Checking…"; try { state.update = await send("POST", "/api/updates/check", {}); } catch (e) { /* shown by the error line */ } LD.renderFooter(); renderUpdateCard(); };
   }
 
   // ---------------------------------------------------------------- printer status (what the printer's own screen shows)
@@ -116,14 +144,18 @@
     $("#main").innerHTML = `<header class="head"><div>${titleOf(p)}<div class="muted" id="sub"></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill">${icon("cal", 16)}Last 30 days</span></div></header>
       <div id="imp-banner"></div>
-      <section class="hero" id="live-card"><div class="stage" id="stage"></div><div id="live-info" style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px;justify-content:center"></div><div class="gauges" id="live-gauges"></div></section>
+      <div id="update-slot"></div>
+      <section class="hero" id="live-card"><div class="stage" id="stage"></div><div class="topgrid"><div class="ti" id="live-info"></div><div class="tspeed" id="live-speed"></div><div class="tspool" id="live-spool"></div></div></section>
       <section class="card" id="status-card" style="display:none;flex-direction:column;gap:14px"></section>
       <div id="ov-body" style="display:flex;flex-direction:column;gap:22px"><div class="empty">Loading…</div></div>`;
     const hr = new Date().getHours();
     $("#sub").textContent = `${hr < 12 ? "Good morning 👋" : hr < 18 ? "Good afternoon 👋" : "Good evening 👋"} · ${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })} · ${p.address}`;
     state.hooks.live = renderLive;
     state.hooks.printers = importBanner;
+    state.hooks.update = renderUpdateSlot;
     importBanner();
+    renderUpdateSlot();
+    LD.loadUpdate();
     LD.pollLive();
     await loadOverview();
     every(loadOverview, 60000);
@@ -310,6 +342,7 @@
     $("#main").innerHTML = `<header class="head"><div>${titleOf(p)}<div class="muted">Advanced · everything this printer reports through Moonraker, read only</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill" style="color:var(--text)"><span class="dot"></span>Live · updates every 5 s</span><span class="pill mono">Moonraker API ${esc(a.health.moonraker_api || "–")}</span></div></header>
       <section class="card row" style="align-items:center;justify-content:space-between;gap:24px" id="rec-card"></section>
+      <section class="card row" style="gap:24px" id="update-card"></section>
       <div id="adv-live" style="display:flex;flex-direction:column;gap:22px">${advLive(a)}</div>
       <section class="row">
         <div class="card" style="flex:1 1 320px;display:flex;flex-direction:column;gap:12px"><div class="between">${h2("grid", "Bed map", "b")}<span class="mono muted" style="font-size:12px">${a.objects.list.length} object${a.objects.list.length === 1 ? "" : "s"} on plate</span></div>${U.bedMap(a)}
@@ -327,6 +360,7 @@
       <section class="card" style="display:flex;flex-direction:column;gap:12px"><div class="between">${h2("code", "Raw data explorer")}<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${rawTabs.map((o, i) => `<button type="button" class="filter ${i === 0 ? "on" : ""}" data-raw="${esc(o)}">${esc(o)}</button>`).join("")}<select class="input" style="width:auto;max-width:200px" id="raw-sel" aria-label="Other objects"><option value="">more…</option>${a.raw_objects.filter((o) => !rawTabs.includes(o)).map((o) => `<option>${esc(o)}</option>`).join("")}</select></span></div>
         <div class="code mono" id="raw-out">Loading…</div></section>`;
     renderRecCard(a.recording);
+    LD.loadUpdate(true).then(renderUpdateCard);
     renderPrinterCard(p);
     if (state.auth.enabled) renderAccount();
     wireRaw(rawTabs[0] || "print_stats");

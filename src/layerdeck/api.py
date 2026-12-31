@@ -23,12 +23,13 @@ from .hub import BLOCKED_RAW, Hub
 from .moonraker import Moonraker, MoonrakerError
 from .spoolman import SpoolStore, SpoolmanError, norm_url
 from .spools import ManagedElsewhere, SpoolError
+from .updates import UpdateChecker
 
 STATIC = Path(__file__).parent / "static"
 
 
 def create_app(settings: Settings, db: Database | None = None, mr_factory: Callable[[str], Moonraker] | None = None,
-               run_background: bool = True, sm_transport=None) -> FastAPI:
+               run_background: bool = True, sm_transport=None, updates_transport=None) -> FastAPI:
     db = db or Database(settings.db_path)
     fleet = Fleet(settings, db, mr_factory)
     if not run_background:
@@ -36,14 +37,17 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
         for row in db.printers():
             fleet._start_hub(row)  # hubs exist (so the API can be tested) but no background tasks run
     auth = Auth(db, settings)
+    updates = UpdateChecker(db, __version__, settings.update_check_allowed, updates_transport)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if run_background:
             fleet.start()
             spools.sm.start()
+            updates.start()
         yield
         if run_background:
+            await updates.stop()
             await spools.sm.stop()
             await fleet.stop()
 
@@ -240,6 +244,25 @@ def create_app(settings: Settings, db: Database | None = None, mr_factory: Calla
         if "currency" in body:
             db.set_setting("currency", str(body["currency"]).strip()[:5] or "$")
         return await get_settings()
+
+    # ---- updates (an opt-in check against github.com, off until someone turns it on)
+    @app.get("/api/updates")
+    async def updates_get():
+        return updates.state()
+
+    @app.put("/api/updates")
+    async def updates_put(body: dict = Body(...)):
+        enabled = body.get("enabled")
+        if enabled is not None and not isinstance(enabled, bool):
+            raise HTTPException(400, "enabled must be true or false")
+        if enabled and not updates.allowed:
+            raise HTTPException(403, "The update check was turned off by whoever runs this server")
+        updates.configure(enabled=enabled, asked=bool(body.get("asked")) or None)
+        return await updates.check() if enabled else updates.state()
+
+    @app.post("/api/updates/check")
+    async def updates_check():
+        return await updates.check()
 
     # ---- printers
     @app.get("/api/printers")

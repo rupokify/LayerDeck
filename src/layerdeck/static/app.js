@@ -141,7 +141,10 @@
     if (!el) return;
     const ext = (href, label) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
     const sm = state.settings.spool_mode === "spoolman" && smVersion ? `<span class="sep">·</span><span>Spoolman ${esc(smVersion.version)}${smVersion.connected === false ? " (not reachable)" : ""}</span>` : "";
-    el.innerHTML = `<span><strong>LayerDeck</strong> ${state.settings.version ? "v" + esc(state.settings.version) : ""}</span>${sm}
+    const u = state.update;
+    const upd = u && u.enabled && u.available ? `<span class="sep">·</span><a class="upd-pill" href="${esc(u.wiki)}" target="_blank" rel="noopener" title="${esc(u.latest)} is out. How to update">Update available</a>`
+      : u && u.enabled && u.latest && !u.available ? `<span class="sep">·</span><span class="upd-ok">${icon("check", 14, 2.4)}Up to date</span>` : "";
+    el.innerHTML = `<span><strong>LayerDeck</strong> ${state.settings.version ? "v" + esc(state.settings.version) : ""}</span>${upd}${sm}
       <span class="sep">·</span>${ext(REPO + "/wiki", "Documentation")}<span class="sep">·</span>${ext(REPO + "/issues/new?template=bug-report.yml", "Report an issue")}
       <span class="sep">·</span>${ext(REPO + "/issues/new?template=printer-report.yml", "Report a printer test")}<span class="sep">·</span>${ext(REPO + "/releases", "What's new")}<span class="sep">·</span>${ext(SITE, "Website")}`;
     if (state.settings.spool_mode === "spoolman" && !smVersion) {
@@ -152,7 +155,16 @@
   }
 
   // ---------------------------------------------------------------- data
+  // whether a newer LayerDeck exists (the server asks github.com once a day, if that is on); the footer and the overview show it
+  async function loadUpdate(force) {
+    if (!force && state.updateAt && Date.now() - state.updateAt < 3 * 3600 * 1000) return state.update;
+    try { state.update = await api("/api/updates"); state.updateAt = Date.now(); } catch (e) { return state.update; }
+    renderFooter();
+    if (state.hooks.update) state.hooks.update();
+    return state.update;
+  }
   async function refreshPrinters() {
+    loadUpdate();
     const d = await api("/api/printers");
     state.printers = d.printers;
     if (state.pid && typeof state.pid === "number" && !printerById(state.pid)) state.pid = null;
@@ -262,7 +274,7 @@
 
   // ---------------------------------------------------------------- start
   const LD = window.LD = { state, $, api, papi, ppath, send, money, every, go, route, ensureShell, standalone, renderSidebar,
-    refreshPrinters, printerById, cur, stopCamera, renderFooter, BRAND, pollLive, pages: {} };
+    refreshPrinters, loadUpdate, printerById, cur, stopCamera, renderFooter, BRAND, pollLive, pages: {} };
 
   async function start() {
     window.addEventListener("hashchange", route);

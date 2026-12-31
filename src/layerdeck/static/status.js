@@ -67,7 +67,31 @@
       : `<circle cx="190" cy="52" r="12" fill="var(--card2)" stroke="var(--mut)" stroke-width="3" stroke-dasharray="4 3"/>`);
     const spool = `<circle cx="58" cy="52" r="34" fill="var(--card)" stroke="var(--line)" stroke-width="3"/><circle cx="58" cy="52" r="25" fill="${s.detected ? esc(s.colour) : "var(--line)"}"/><circle cx="58" cy="52" r="25" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="1" stroke-dasharray="2 5"/><circle cx="58" cy="52" r="9" fill="var(--card2)" stroke="var(--line)" stroke-width="2"/>`;
     const eye = `<circle cx="300" cy="100" r="15" fill="var(--card)" stroke="${s.ai ? "var(--cyan)" : "var(--line)"}" stroke-width="3"/>${s.ai ? `<circle class="sv-pulse" cx="300" cy="100" r="22" fill="none" stroke="var(--cyan)" stroke-width="1.5" opacity=".45"/>` : ""}<g transform="translate(290 90)" fill="none" stroke="${s.ai ? "var(--cyant)" : "var(--mut)"}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M0 10s4-7 10-7 10 7 10 7-4 7-10 7S0 10 0 10z"/><circle cx="10" cy="10" r="3"/></g>`;
-    const tag = (x, y, label, val, col) => `<g><rect x="${x}" y="${y}" width="92" height="40" rx="12" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><circle cx="${x + 14}" cy="${y + 14}" r="5" fill="${col}"/><text x="${x + 26}" y="${y + 18}" style="font:600 11px 'Hanken Grotesk',system-ui,sans-serif;fill:var(--mut)">${label}</text><text x="${x + 14}" y="${y + 34}" style="font:500 16px 'JetBrains Mono',ui-monospace,monospace;fill:var(--text)">${Math.round(val)}°C</text></g>`;
+    // a temperature tag: a small dial (arc, tick marks lit up to the value, a mark at the target), the name and a status line
+    const polar = (cx, cy, r, a) => [cx + r * Math.cos((a * Math.PI) / 180), cy + r * Math.sin((a * Math.PI) / 180)];
+    const arc = (cx, cy, r, a0, a1) => { const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+    const TAG_W = 142, TAG_H = 56;
+    const tag = (x, y, label, val, max, target, col, note, noteCol) => {
+      const gid = `${id}t${label}`, cx = x + 31, cy = y + TAG_H / 2, r = 14, a0 = 135, sw = 270;
+      const frac = clamp((val || 0) / max);
+      let ticks = "";
+      for (let i = 0; i <= 27; i++) {
+        const ang = a0 + (sw * i) / 27, major = i % 3 === 0, [x1, y1] = polar(cx, cy, r + 4.5, ang), [x2, y2] = polar(cx, cy, r + (major ? 6.9 : 6.1), ang);
+        ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${i / 27 <= frac + 1e-6 ? col : "var(--line)"}" stroke-width="${major ? 1.2 : 0.85}" stroke-linecap="round"/>`;
+      }
+      let mark = "";
+      if (target > 0) { const ta = a0 + sw * clamp(target / max), [x1, y1] = polar(cx, cy, r - 3.6, ta), [x2, y2] = polar(cx, cy, r + 3.6, ta); mark = `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--text)" stroke-width="2.2" stroke-linecap="round"/>`; }
+      const tx = x + 62;
+      return `<g role="img" aria-label="${label} ${Math.round(val)} degrees, ${note}"><rect x="${x}" y="${y}" width="${TAG_W}" height="${TAG_H}" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/>
+<defs><linearGradient id="${gid}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset="1" stop-color="${col}"/></linearGradient></defs>
+${ticks}<circle cx="${cx}" cy="${cy}" r="${r - 2.5}" fill="var(--card2)"/><path d="${arc(cx, cy, r, a0, a0 + sw)}" fill="none" stroke="var(--line)" stroke-width="4.5" stroke-linecap="round"/>${frac > 0.01 ? `<path d="${arc(cx, cy, r, a0, a0 + sw * frac)}" fill="none" stroke="url(#${gid})" stroke-width="4.5" stroke-linecap="round"/>` : ""}${mark}
+<text x="${cx}" y="${cy + 3.2}" text-anchor="middle" style="font:600 9px 'JetBrains Mono',ui-monospace,monospace;fill:var(--text)">${Math.round(val)}°</text>
+<text x="${tx}" y="${y + 19}" style="font:700 12px 'Hanken Grotesk',system-ui,sans-serif;fill:var(--text)">${label}</text>
+<text x="${tx}" y="${y + 33}" style="font:500 10px 'JetBrains Mono',ui-monospace,monospace;fill:var(--mut)">${target > 0 ? `target ${Math.round(target)}°` : "no target"}</text>
+<text x="${tx}" y="${y + 46}" style="font:700 9.5px 'Hanken Grotesk',system-ui,sans-serif;fill:${noteCol}">${note}</text></g>`;
+    };
+    const heat = (temp, target, passive) => target > 0 ? (temp < target - 3 ? ["Heating up", "var(--acct)"] : ["At target", "var(--good)"])
+      : passive ? (temp >= 30 ? ["Passive heat", "var(--cyant)"] : ["Passive", "var(--mut)"]) : temp >= 50 ? ["Cooling down", "var(--mut)"] : ["Off", "var(--mut)"];
     const nozzleGlow = `<polygon points="288,176 312,176 300,196" fill="var(--mut)"/><ellipse cx="300" cy="196" rx="22" ry="16" fill="#FF6A1A" opacity="${(ng * 0.9).toFixed(2)}" filter="url(#${id}bl)"/><circle cx="300" cy="195" r="4" fill="${ng > 0.2 ? "#FFB070" : "var(--line)"}"/>`;
     const bedGlow = `<ellipse cx="300" cy="350" rx="165" ry="14" fill="#EF4444" opacity="${(bg * 0.7).toFixed(2)}" filter="url(#${id}bl)"/>`;
     const label = s.tiltOk ? "Bed level" : "Bed drawn tilted: tilt not adjusted yet";
@@ -84,16 +108,15 @@ ${air}
 <rect x="136" y="142" width="328" height="10" rx="5" fill="var(--line)"/>
 <rect x="268" y="132" width="64" height="46" rx="12" fill="var(--card2)" stroke="var(--line)" stroke-width="3"/>
 ${blades(286, 152, 11, s.toolOn)}${blades(314, 152, 11, s.toolOn)}
-${nozzleGlow}${eye}${refLine}
-<g ${tilt}>${bedGlow}<polygon points="${TL.join(",")} ${TR.join(",")} ${BR.join(",")} ${BL.join(",")}" fill="var(--card2)" stroke="var(--line)" stroke-width="3"/>${cells}<polygon points="${BL.join(",")} ${BR.join(",")} ${BR[0]},${BR[1] + 12} ${BL[0]},${BL[1] + 12}" fill="var(--line)"/></g>
+${nozzleGlow}${eye}
+<g transform="translate(0 -26)">${refLine}<g ${tilt}>${bedGlow}<polygon points="${TL.join(",")} ${TR.join(",")} ${BR.join(",")} ${BL.join(",")}" fill="var(--card2)" stroke="var(--line)" stroke-width="3"/>${cells}<polygon points="${BL.join(",")} ${BR.join(",")} ${BR[0]},${BR[1] + 12} ${BL[0]},${BL[1] + 12}" fill="var(--line)"/></g></g>
 <circle cx="452" cy="144" r="26" fill="var(--card2)" stroke="var(--line)" stroke-width="3"/>${blades(452, 144, 19, s.circOn)}
 <path d="M118 112 L250 112 L150 396 L118 396 Z" fill="url(#${id}gl)" opacity=".10"/>
-${tag(126, 350, "Bed", s.bed, "#EF4444")}${tag(386, 350, "Chamber", s.chamber, "var(--cyan)")}${tag(344, 176, "Nozzle", s.nozzle, "#FF6A1A")}
+${tag(130, 160, "Nozzle", s.nozzle, 300, s.nt, "#FF6A1A", ...heat(s.nozzle, s.nt, false))}${tag(130, 332, "Chamber", s.chamber, 65, s.ct, "#12B5A2", ...heat(s.chamber, s.ct, true))}${tag(328, 332, "Bed", s.bed, 120, s.bt, "#EF4444", ...heat(s.bed, s.bt, false))}
 <text x="300" y="432" text-anchor="middle" style="font:500 12px 'Hanken Grotesk',system-ui,sans-serif;fill:var(--mut)">${label}</text>
 </svg>`;
   }
 
-  const target = (name, t, tgt, col) => `<div class="sv-tg"><div class="mono muted" style="font-size:12px">${name}</div><div class="sv-bar"><i style="width:${tgt ? Math.round(clamp(t / tgt) * 100) : 0}%;background:${col}"></i></div><div class="mono" style="font-size:12px">${tgt ? `target ${Math.round(tgt)}°` : "no target"}</div></div>`;
 
   function fanRing(name, p) {
     const on = p > 0, circ = 2 * Math.PI * 29, g = `svg${++uid}`;
@@ -167,7 +190,7 @@ ${tag(126, 350, "Bed", s.bed, "#EF4444")}${tag(386, 350, "Chamber", s.chamber, "
     return `<div class="between" style="flex-wrap:wrap;gap:10px">${h2("gauge", "Printer status")}<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${ph && ph.step && ph.busy ? `<span class="chip printing">Step ${ph.step}</span>` : ""}${kl}</div></div>
       <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:28px;font-weight:600">${esc(head)}</span>${sub ? `<span class="muted">${esc(sub)}</span>` : ""}</div>
       ${notice}${steps ? `<div class="steps" aria-label="Steps so far">${steps}</div>` : ""}
-      <div class="sv-body"><div class="sv-stage"><div class="sv-draw">${drawing(s)}</div><div class="sv-tgs">${target("Nozzle", s.nozzle, s.nt, "#FF6A1A")}${target("Bed", s.bed, s.bt, "#EF4444")}${target("Chamber", s.chamber, s.ct, "var(--cyan)")}</div></div>${tiles ? `<div class="sv-grid">${tiles}</div>` : ""}</div>`;
+      <div class="sv-body"><div class="sv-stage"><div class="sv-draw">${drawing(s)}</div></div>${tiles ? `<div class="sv-grid">${tiles}</div>` : ""}</div>`;
   }
 
   window.SV = { panel };

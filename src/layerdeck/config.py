@@ -23,6 +23,7 @@ class Settings:
     auth_enabled: bool = True         # require a login (set LAYERDECK_AUTH=off to disable)
     auth_username: str = ""           # optional: create/overwrite the account from the environment
     auth_password: str = ""
+    update_check_allowed: bool = True  # False (LAYERDECK_UPDATE_CHECK=off) removes the opt-in update check altogether
 
     @property
     def db_path(self) -> Path:
@@ -57,6 +58,7 @@ def from_env(**overrides) -> Settings:
         auth_enabled=not (overrides.get("no_auth") or env.get("LAYERDECK_AUTH", "on").strip().lower() in ("off", "false", "0", "no")),
         auth_username=env.get("LAYERDECK_USERNAME", "").strip(),
         auth_password=env.get("LAYERDECK_PASSWORD", ""),
+        update_check_allowed=env.get("LAYERDECK_UPDATE_CHECK", "on").strip().lower() not in ("off", "false", "0", "no"),
     )
     if s.printer.strip():
         s.moonraker_url, s.web_url = normalise_printer(s.printer)  # validates the address

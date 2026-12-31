@@ -18,6 +18,7 @@ details (fans, sensors, bed mesh, files, timelapses).
 - **Several printers.** Add as many as you have (up to 24). Each gets its own dashboard, and *All printers* shows them side by side.
 - **Login.** The first time you open the dashboard it asks you to create a user name and password. After that it asks you to sign in. See [Login](#login).
 - **Runs anywhere.** Python, or Docker on a NAS. It is not installed on the printer.
+- **Update notice.** Once a day LayerDeck asks github.com for the newest release number and shows a quiet notice, with a link to [how to update](https://github.com/rupokify/LayerDeck/wiki/Updating-LayerDeck), when yours is older. That is the only request it makes to the internet. It sends nothing about you, your printers or your prints, and it does nothing if there is no internet. Turn it off under Advanced, *Updates*, or with `LAYERDECK_UPDATE_CHECK=off`.
 
 ## Supported printers
 
@@ -149,6 +150,7 @@ To skip the welcome screen (for example in Docker), set `LAYERDECK_PRINTER` to t
 | `LAYERDECK_USERNAME` | | `admin` | User name to create when `LAYERDECK_PASSWORD` is set. |
 | `LAYERDECK_PASSWORD` | | *(unset)* | Creates the account (or resets its password) each time the app starts. Skips the login setup screen. |
 | `LAYERDECK_AUTH` | `--no-auth` | `on` | Set to `off` to turn the login off, only on a network you fully trust. |
+| `LAYERDECK_UPDATE_CHECK` | | `on` | Set to `off` to remove the once-a-day check for a newer version (the only request LayerDeck makes to the internet). |
 
 Recording is set per printer, and price per kg and currency for everything, in the dashboard (Advanced page).
 
