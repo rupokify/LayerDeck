@@ -53,6 +53,7 @@ _ = NSApplication.shared
 let job = Task { @MainActor in
     let store = Store(url: url, username: user, password: pass, printer: printer)
     UserDefaults.standard.set(args.contains("--details"), forKey: "showPrinterDetails")
+    if args.contains("--update-on") { store.checkForUpdates = true }
     if let v = value("--update-demo") { store.previewUpdate(AppUpdate(version: v, url: URL(string: "https://github.com/rupokify/LayerDeck/releases")!), running: "1.2.4") }
     for _ in 0..<(value("--samples").flatMap(Int.init) ?? 2) {
         await store.refresh()
