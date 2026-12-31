@@ -368,3 +368,10 @@ a.tr:hover { background: var(--card2); }
 .upd-priv svg { flex: 0 0 18px; color: var(--cyant); margin-top: 1px; }
 .upd-priv b { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .upd-sw i { transition: none; } }
+
+/* an empty slot (no import running, no update notice) must not leave a gap above the top box */
+#imp-banner:empty, #update-slot:empty { display: none; }
+
+/* the filament path and the bed mesh sit in the middle of their tiles, with their status under them */
+.sv-tile > svg { align-self: center; }
+.sv-tile > .sv-st { align-self: center; }
