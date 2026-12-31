@@ -17,7 +17,7 @@ It only reads. There is no Pause or Stop button, because LayerDeck never sends a
 
 ## Install
 
-1. Download `LayerDeck-Menu-1.3.0-macOS.zip` from the [Releases page](https://github.com/rupokify/LayerDeck/releases), open it, and drag **LayerDeck Menu** into your **Applications** folder.
+1. Download `LayerDeck-Menu-1.4.0-macOS.zip` from the [Releases page](https://github.com/rupokify/LayerDeck/releases), open it, and drag **LayerDeck Menu** into your **Applications** folder.
 2. Open it the first time like this. The app isn't sold through the App Store and isn't notarised by Apple, so macOS asks you to confirm once:
    - **macOS 13 and 14:** right-click (or Control-click) the app, choose **Open**, then **Open** again.
    - **macOS 15 and later:** double-click the app. macOS says it can't verify it. Open **System Settings → Privacy & Security**, scroll down to the message about LayerDeck Menu and click **Open Anyway**. (Apple removed the right-click shortcut in macOS 15.)
@@ -43,7 +43,7 @@ You need Xcode (or its command-line tools) on a Mac.
 
 ```sh
 cd macos
-./build.sh 1.3.0        # builds dist/LayerDeck Menu.app and a zip, for Apple Silicon and Intel
+./build.sh 1.4.0        # builds dist/LayerDeck Menu.app and a zip, for Apple Silicon and Intel
 ```
 
 The code is a Swift package in `macos/LayerDeckMenu`:
