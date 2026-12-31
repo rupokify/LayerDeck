@@ -1,3 +1,3 @@
 """LayerDeck: a local dashboard for Klipper/Moonraker 3D printers."""
 
-__version__ = "2.4.0"
+__version__ = "2.4.1"
