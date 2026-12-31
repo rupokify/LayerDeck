@@ -141,10 +141,15 @@ ${tag(130, 160, "Nozzle", s.nozzle, 300, s.nt, "#FF6A1A", ...heat(s.nozzle, s.nt
       squares = mesh.map((row, i) => row.map((v, j) => `<rect x="${4 + j * cell}" y="${4 + i * cell}" width="${cell - 3}" height="${cell - 3}" rx="4" fill="${meshColor((v - lo) / (hi - lo))}"/>`).join("")).join("");
       legend = `<rect x="146" y="68" width="98" height="8" rx="4" fill="url(#sv-lgd)"/>`;
       range = `<text x="146" y="92" class="mono" style="font-size:10px;fill:var(--mut)">${lo.toFixed(2)}</text><text x="244" y="92" text-anchor="end" class="mono" style="font-size:10px;fill:var(--mut)">+${hi.toFixed(2)} mm</text>`;
-    } else squares = `<text x="70" y="70" text-anchor="middle" style="font-size:12px;fill:var(--mut)">No mesh loaded</text>`;
+    } else {
+      // nothing to draw: an empty, dashed grid with a caption, centred in the tile, and no slider or scale
+      const cells = [];
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) cells.push(`<rect x="${85 + j * 20}" y="${12 + i * 20}" width="17" height="17" rx="4" fill="none" stroke="var(--mut)" stroke-opacity=".45" stroke-width="1.8" stroke-dasharray="3 3"/>`);
+      squares = cells.join("") + `<text x="125" y="116" text-anchor="middle" style="font-size:12px;fill:var(--mut)">No mesh loaded</text>`;
+    }
     const cap = ok ? ["Tilt adjusted", "good"] : ["Tilt not adjusted yet", "warn"];
     const grad = `<defs><linearGradient id="sv-lgd"><stop offset="0" stop-color="${meshColor(0)}"/><stop offset=".5" stop-color="${meshColor(0.5)}"/><stop offset="1" stop-color="${meshColor(1)}"/></linearGradient></defs>`;
-    return `<div class="sv-tile" style="grid-column:span 6"><div class="sv-tt">Bed mesh${s.lev.mesh_profile ? ` <span class="mono" style="font-weight:500">· ${esc(s.lev.mesh_profile)}</span>` : ""}</div><svg viewBox="0 0 250 136" width="100%" role="img" aria-label="Bed mesh map, ${cap[0]}">${grad}${squares}<rect x="146" y="22" width="98" height="22" rx="11" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><line x1="195" y1="22" x2="195" y2="44" stroke="var(--line)" stroke-width="2"/><circle cx="${146 + (ok ? 49 : 72)}" cy="33" r="8" fill="${ok ? "var(--good)" : "var(--amb)"}"/>${legend}${range}</svg><div class="sv-st ${cap[1]}">${cap[0]}</div></div>`;
+    return `<div class="sv-tile" style="grid-column:span 6"><div class="sv-tt">Bed mesh${s.lev.mesh_profile ? ` <span class="mono" style="font-weight:500">· ${esc(s.lev.mesh_profile)}</span>` : ""}</div><svg viewBox="0 0 250 136" width="100%" role="img" aria-label="Bed mesh map, ${cap[0]}">${grad}${squares}${mesh ? `<rect x="146" y="22" width="98" height="22" rx="11" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><line x1="195" y1="22" x2="195" y2="44" stroke="var(--line)" stroke-width="2"/><circle cx="${146 + (ok ? 49 : 72)}" cy="33" r="8" fill="${ok ? "var(--good)" : "var(--amb)"}"/>` : ""}${legend}${range}</svg><div class="sv-st ${cap[1]}">${cap[0]}</div></div>`;
   }
 
   const EYE = `<path d="M0 12s4-7 12-7 12 7 12 7-4 7-12 7S0 12 0 12z"/><circle cx="12" cy="12" r="3"/>`;
